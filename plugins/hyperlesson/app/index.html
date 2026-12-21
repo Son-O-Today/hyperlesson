@@ -355,6 +355,12 @@ async function connect() {
     await findClaude(); await findPlugin();
     let found = "";
     for (const c of [...new Set([S.ws, "~/hyperlessons", "~/Claude Code/Lesson setup", "~/lesson-work"])]) { if (c && (await isWs(expand(c)))) { found = c; break; } }
+    if (!found && S.platform !== "win32") {
+      // not in the usual places: look one and two folders below home for the workspace marker file
+      const r = await d.childProcess.exec('ls -d "$HOME"/*/hyperlesson-workspace.json "$HOME"/*/*/hyperlesson-workspace.json 2>/dev/null | head -1', { timeout: 15000 }).catch(() => null);
+      const hit = ((r && r.stdout) || "").trim().split("\n")[0];
+      if (hit && hit.startsWith(S.home + "/")) found = "~" + hit.slice(S.home.length).replace(/\/hyperlesson-workspace\.json$/, "");
+    }
     if (!found) throw new Error(`hyperlesson 작업 폴더를 찾지 못했습니다 (${S.ws}). 처음이면 연결 상태 화면의 "준비하기"를 차례로 눌러 주세요. 이미 쓰던 폴더가 있으면 그 경로를 적어 주세요.`);
     if (found !== S.ws) { S.ws = found; store.set("ws", found); }
     S.wsAbs = expand(found); S.wsOk = true;

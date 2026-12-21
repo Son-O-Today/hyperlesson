@@ -1,0 +1,9 @@
+{
+  "name": "lesson-engine",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hyperframes/player": "0.10.29",
+    "gsap": "3.13.0"
+  }
+}

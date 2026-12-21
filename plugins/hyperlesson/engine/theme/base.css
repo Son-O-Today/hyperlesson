@@ -1,0 +1,23 @@
+/* shared layout for every lesson; colours come from the lesson's :root variables */
+:root {
+  --ink: #2a2118; --dim: #a59b8e; --hl-bg: rgba(255, 210, 90, .9);
+  --paper: #fff7ea; --accent: #f08a24; --accent-2: #3d8ad8; --good: #3aa565; --bad: #e0533d;
+  --title: 'Jua', 'Pretendard', sans-serif; --body: 'Pretendard', sans-serif;
+}
+html, body { margin: 0; padding: 0; background: var(--paper); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+#main { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--paper); font-family: var(--body); color: var(--ink); }
+.slide { position: absolute; inset: 0; overflow: hidden; }
+.stage { position: absolute; inset: 0; }
+.abs { position: absolute; }
+.title { font-family: var(--title); font-weight: 400; letter-spacing: -0.5px; line-height: 1.2; margin: 0; }
+.cap { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: grid; width: max-content; max-width: 1480px; z-index: 30; pointer-events: none; }
+.cap span { grid-area: 1 / 1; justify-self: center; align-self: end; /* a one-line caption must not stretch to the height of a two-line one in the same slide */ text-align: center; font: 700 38px/1.35 var(--body); color: #fff; background: rgba(28, 30, 44, .82); padding: 10px 28px 12px; border-radius: 18px; opacity: 0; }
+.cap span.v-en, .cap span.v-en2, .cap span.v-en3 { background: rgba(23, 74, 140, .88); }
+.chip { display: inline-flex; align-items: center; gap: 12px; font: 700 34px/1 var(--body); padding: 14px 26px; border-radius: 999px; background: #fff; box-shadow: 0 6px 18px rgba(80, 50, 10, .12); }
+.card { background: #fff; border-radius: 34px; box-shadow: 0 14px 40px rgba(80, 50, 10, .14); }
+.center { display: flex; align-items: center; justify-content: center; }
+.col { display: flex; flex-direction: column; }
+.row { display: flex; flex-direction: row; }
+img { display: block; }
+.count { position: absolute; height: 16px; border-radius: 10px; background: rgba(0, 0, 0, .08); overflow: hidden; opacity: 0; }
+.count .count-bar { position: absolute; inset: 0; background: var(--accent); border-radius: 10px; }

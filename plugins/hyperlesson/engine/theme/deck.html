@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{TITLE}}</title>
+<script src="lib/hyperframes-player.global.js"></script>
+<script src="lib/hyperframes-slideshow.global.js"></script>
+<style>
+@font-face{font-family:'Pretendard';font-weight:700;src:url(fonts/pretendard/Pretendard-Bold.woff2) format('woff2');}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#1d2433;-webkit-text-size-adjust:100%;text-size-adjust:100%;font-family:'Pretendard',system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+hyperframes-slideshow{display:block;position:relative;width:100vw;height:100vh;height:100dvh}
+hyperframes-player{position:absolute;inset:0}
+#start{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;background:rgba(18,24,38,.72);backdrop-filter:blur(3px);color:#fff;text-align:center;padding:24px}
+#start h1{font-size:clamp(26px,5vw,56px);line-height:1.25}
+#start p{font-size:clamp(16px,2.6vw,26px);opacity:.9}
+#start button{font:inherit;font-size:clamp(22px,4vw,40px);font-weight:700;border:0;border-radius:999px;padding:.6em 1.6em;background:#ffcf3f;color:#2b2200;box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:pointer}
+#start.hide{display:none}
+#bar{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));z-index:40;display:flex;gap:10px}
+#bar button{font:inherit;font-weight:700;font-size:clamp(14px,2.2vw,20px);border:0;border-radius:999px;padding:.55em 1.1em;background:rgba(255,255,255,.94);color:#1d2433;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer;display:flex;align-items:center;gap:.4em}
+#bar button[hidden]{display:none}
+#next-hint{background:#ffcf3f !important;color:#2b2200 !important;animation:nudge 1.2s ease-in-out infinite}
+@media (max-aspect-ratio:1/1){#bar{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 64px)}}
+@keyframes nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(6px)}}
+</style>
+</head>
+<body>
+<hyperframes-slideshow tabindex="0" sound>
+  <hyperframes-player interactive disable-click-to-play src="composition/index.html"></hyperframes-player>
+  <script type="application/hyperframes-slideshow+json">
+{{ISLAND}}
+  </script>
+</hyperframes-slideshow>
+<div id="start">
+  <h1>{{TITLE}}</h1>
+  <p>{{SUBTITLE}}</p>
+  <button id="go" type="button">{{UI_START}}</button>
+</div>
+<div id="bar">
+  <button id="replay" type="button" hidden>{{UI_REPLAY}}</button>
+  <button id="pause" type="button" hidden>{{UI_PAUSE}}</button>
+  <button id="next-hint" type="button" hidden>{{UI_NEXT}}</button>
+</div>
+<script>
+(function () {
+  var UI = {{UI}};
+  var SLIDES = {{SLIDES}};
+  var ss = document.querySelector("hyperframes-slideshow");
+  var pl = document.querySelector("hyperframes-player");
+  var go = document.getElementById("go"), startEl = document.getElementById("start");
+  var bReplay = document.getElementById("replay"), bPause = document.getElementById("pause"), bNext = document.getElementById("next-hint");
+  go.textContent = UI.start; bReplay.textContent = UI.replay; bPause.textContent = UI.pause; bNext.textContent = UI.next;
+  var started = false, narrating = null, lastIdx = -1, seen = false, fixes = 0;
+
+  // narration: one plain <audio> per slide, played here in step with the player clock.
+  // (no crossorigin, so it also loads when the deck is opened from disk with file://)
+  var AU = {};
+  function au(i) {
+    if (!SLIDES[i] || !SLIDES[i].audio) return null;
+    if (!AU[i]) { AU[i] = new Audio(SLIDES[i].audio); AU[i].preload = "auto"; }
+    return AU[i];
+  }
+  // A static server without Range support (python -m http.server) makes the audio unseekable: Chrome then answers
+  // every seek by starting the clip over, so a drift correction every 200 ms would restart it forever. Seek only
+  // where the browser says it can, and correct drift at most three times per narration.
+  function canSeek(a, t) {
+    var r = a.seekable;
+    for (var k = 0; k < r.length; k++) if (t >= r.start(k) - 0.01 && t <= r.end(k) + 0.01) return true;
+    return false;
+  }
+  function rewind(a) {
+    if (a.currentTime < 0.05 && !a.ended) return;
+    if (canSeek(a, 0)) { try { a.currentTime = 0; } catch (e) {} } else a.load();
+  }
+  function syncAudio() {
+    var want = narrating !== null && !pl.paused ? narrating : -1;
+    for (var k in AU) if (+k !== want && !AU[k].paused) AU[k].pause();
+    var a = want >= 0 ? au(want) : null; if (!a || a.ended) return;
+    var t = Math.max(0, pl.currentTime - SLIDES[want].start);
+    if (Math.abs(a.currentTime - t) > 0.35 && fixes < 3 && canSeek(a, t)) { fixes++; try { a.currentTime = t; } catch (e) {} }
+    if (a.paused && t < (a.duration || 1e9) - 0.05) { var p = a.play(); if (p && p.catch) p.catch(function () {}); }
+  }
+  setInterval(syncAudio, 200);
+
+  function idxAt(t) {
+    for (var i = 0; i < SLIDES.length; i++) if (t >= SLIDES[i].start - 0.01 && t < SLIDES[i].end - 0.001) return i;
+    return SLIDES.length - 1;
+  }
+  function rest(i) { return SLIDES[i].end - 0.05; }
+  function setButtons(state) {
+    bReplay.hidden = !started;
+    bPause.hidden = state !== "playing" && state !== "paused";
+    bPause.textContent = state === "paused" ? UI.resume : UI.pause;
+    var last = lastIdx === SLIDES.length - 1;
+    bNext.hidden = state !== "done";
+    bNext.textContent = last ? UI.end : UI.next;
+  }
+  function narrate(i) {
+    narrating = i; lastIdx = i; seen = false; // a timeupdate left over from the slideshow's own seek must not end the new narration
+    // keep the slideshow's own slide index in step, so its arrow keys move from this slide
+    var c = ss.controller; if (c && c.goToSlide && c.frame && c.frame.slideIndex !== i) c.goToSlide(i);
+    pl.seek(SLIDES[i].start + 0.001);
+    var p = pl.play(); if (p && p.catch) p.catch(function () {});
+    fixes = 0;
+    var a = au(i); if (a) { rewind(a); var q = a.play(); if (q && q.catch) q.catch(function () {}); }
+    setButtons("playing");
+  }
+  function finish(i) {
+    narrating = null;
+    pl.pause(); pl.seek(rest(i)); syncAudio();
+    setButtons("done");
+  }
+  pl.addEventListener("timeupdate", function () {
+    if (narrating === null) return;
+    var t = pl.currentTime;
+    if (!seen) { if (idxAt(t) === narrating && t < rest(narrating) - 0.02) seen = true; return; }
+    if (t >= rest(narrating) - 0.02 || idxAt(t) !== narrating) finish(narrating);
+  });
+  pl.addEventListener("ended", function () { if (narrating !== null) finish(narrating); });
+
+  function onSlideChange() {
+    // the slideshow knows which slide it moved to; the player time may not have caught up yet
+    var c = ss.controller, i = c && c.frame && c.frame.sequenceId === "main" ? c.frame.slideIndex : idxAt(pl.currentTime);
+    if (!started) { lastIdx = i; return; }
+    if (i !== lastIdx || narrating === null) narrate(i);
+  }
+  var ctl = ss.controller;
+  if (ctl && typeof ctl.onChange === "function") ctl.onChange(function () { setTimeout(onSlideChange, 0); });
+  else setInterval(function () { if (narrating === null) { var i = idxAt(pl.currentTime); if (i !== lastIdx) onSlideChange(); } }, 300);
+  // the slideshow component may attach its controller after load
+  var tries = 0, iv = setInterval(function () {
+    if (ss.controller && ss.controller !== ctl && typeof ss.controller.onChange === "function") { ctl = ss.controller; ctl.onChange(function () { setTimeout(onSlideChange, 0); }); clearInterval(iv); }
+    if (++tries > 40) clearInterval(iv);
+  }, 250);
+
+  go.addEventListener("click", function () {
+    started = true; startEl.classList.add("hide"); ss.focus();
+    narrate(idxAt(pl.currentTime));
+  });
+  // a clicked button keeps the keyboard focus, and the slideshow only takes arrow keys while the focus is on it or on the page
+  function refocus() { try { ss.focus({ preventScroll: true }); } catch (e) {} }
+  bReplay.addEventListener("click", function () { refocus(); narrate(idxAt(pl.currentTime)); });
+  bPause.addEventListener("click", function () {
+    refocus();
+    if (narrating === null) return;
+    if (pl.paused) { var p = pl.play(); if (p && p.catch) p.catch(function () {}); setButtons("playing"); }
+    else { pl.pause(); setButtons("paused"); }
+    setTimeout(syncAudio, 0);
+  });
+  bNext.addEventListener("click", function () {
+    refocus();
+    if (lastIdx === SLIDES.length - 1) {
+      // back to the first slide through the slideshow's own navigation
+      if (ss.controller && ss.controller.goToSlide) ss.controller.goToSlide(0); else { pl.seek(rest(0)); }
+      setTimeout(function () { narrate(0); }, 30);
+      return;
+    }
+    narrate(Math.min(lastIdx + 1, SLIDES.length - 1));
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "hyperlesson",
+  "owner": {
+    "name": "Che60"
+  },
+  "metadata": {
+    "description": "HyperFrames 강의 제작 도우미 플러그인 모음"
+  },
+  "plugins": [
+    {
+      "name": "hyperlesson",
+      "source": "./plugins/hyperlesson",
+      "description": "어떤 자료(PDF, PPTX, 문서, 링크)든 HyperFrames 강의 슬라이드쇼와 영상으로 만든다 (macOS, Windows)",
+      "version": "0.9.0"
+    }
+  ]
+}

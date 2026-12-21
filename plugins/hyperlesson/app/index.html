@@ -357,7 +357,7 @@ async function connect() {
     for (const c of [...new Set([S.ws, "~/hyperlessons", "~/Claude Code/Lesson setup", "~/lesson-work"])]) { if (c && (await isWs(expand(c)))) { found = c; break; } }
     if (!found && S.platform !== "win32") {
       // not in the usual places: look one and two folders below home for the workspace marker file
-      const r = await d.childProcess.exec('ls -d "$HOME"/*/hyperlesson-workspace.json "$HOME"/*/*/hyperlesson-workspace.json 2>/dev/null | head -1', { timeout: 15000 }).catch(() => null);
+      const r = await d.childProcess.exec(String.raw`/usr/bin/find "$HOME" -maxdepth 3 \( -name ".*" -o -name Library -o -name Pictures -o -name Music -o -name Movies -o -name node_modules \) -prune -o -name hyperlesson-workspace.json -print 2>/dev/null | head -1`, { timeout: 20000 }).catch(() => null);
       const hit = ((r && r.stdout) || "").trim().split("\n")[0];
       if (hit && hit.startsWith(S.home + "/")) found = "~" + hit.slice(S.home.length).replace(/\/hyperlesson-workspace\.json$/, "");
     }

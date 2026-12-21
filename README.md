@@ -8,8 +8,8 @@
    - 데스크톱 앱: 입력창 옆 + 버튼 > Plugins(또는 Add plugins)에서 마켓 `Son-O-Today/hyperlesson`을 추가하고 hyperlesson을 설치합니다. 데스크톱 앱 채팅창의 `/plugin ...` 입력은 플러그인 화면만 엽니다.
    - 터미널(맥, 윈도우 공통): `claude plugin marketplace add Son-O-Today/hyperlesson` 다음 `claude plugin install hyperlesson@hyperlesson`
    - 업데이트: 터미널에서 `claude plugin marketplace update hyperlesson` 다음 `claude plugin update hyperlesson@hyperlesson`, 그리고 앱의 Code 세션을 새로 엽니다.
-2. 강의 작업용 빈 폴더를 Code 탭에서 엽니다. (이 저장소 폴더가 아니라 따로)
-3. `/hyperlesson-setup` 을 입력합니다(입력창에서 `/`를 눌러 목록에서 골라도 됩니다). 엔진을 작업 폴더에 복사하고 부품을 설치한 뒤, 이 컴퓨터에 빠진 프로그램과 OS별 설치 명령을 알려 줍니다.
+2. Code 탭에서 아무 폴더나 연 대화에 `/hyperlesson-setup` 을 입력합니다(입력창에서 `/`를 눌러 목록에서 골라도 됩니다). 홈 아래 `hyperlessons` 폴더를 작업 폴더로 만들고(다른 폴더를 고를 수도 있습니다), 엔진을 복사하고 부품을 설치한 뒤, 이 컴퓨터에 빠진 프로그램과 OS별 설치 명령을 알려 줍니다.
+3. Code 탭에서 그 작업 폴더(`~/hyperlessons`)를 열고 새 대화를 시작합니다. 강의 명령은 여기서 씁니다.
 
 필요한 것: Node.js 20 이상, ffmpeg, Chrome. 음성은 ElevenLabs 키(`ELEVENLABS_API_KEY`)가 있으면 쓰고, 없으면 OS 기본 음성으로 대신 만듭니다.
 

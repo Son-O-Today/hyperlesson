@@ -65,4 +65,4 @@ console.log("");
 process.env.HYPERLESSON_ENGINE = dst;
 await import("./doctor.mjs");
 const made = existsSync(join(ws, "courses")) && readdirSync(join(ws, "courses")).some((c) => existsSync(join(ws, "courses", c, "course.json")));
-console.log(`\n다음 명령: /hyperlesson-new <파일 경로나 링크>  (PDF, PPTX, 문서, 웹 링크. 과목을 먼저 만들 필요 없음)${made ? "\n진행 중인 강의: /hyperlesson-status" : ""}`);
+console.log(`\n작업 폴더: ${ws}\n다음: /hyperlesson-app  (스튜디오 앱을 내 계정에 게시하고 설치. 앱의 "새 강의"에서 자료를 넣어 시작)\n앱 없이 바로 만들기: 이 폴더를 연 대화에서 /hyperlesson-new <파일 경로나 링크>${made ? "\n진행 중인 강의: /hyperlesson-status" : ""}`);

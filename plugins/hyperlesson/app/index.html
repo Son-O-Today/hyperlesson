@@ -300,21 +300,30 @@ async function findClaude() {
   const runs = async (bin) => { const r = await d.childProcess.exec(S.platform === "win32" ? `${bin} --version` : `${MAC_PATH} ${bin} --version`, { timeout: 20000 }).catch(() => null); return !!r && r.code === 0 && /\d+\.\d+/.test(r.stdout || ""); };
   if (S.claudeSet) { const q = S.platform === "win32" ? `"${S.claudeSet.replace(/"/g, "")}"` : shq(S.claudeSet); if (await runs(q)) { S.claude = shq(S.claudeSet); S.claudeFrom = "직접 적은 경로"; return; } }
   if (await runs("claude")) { S.claude = "claude"; S.claudeFrom = "터미널에 설치된 Claude Code"; return; }
-  if (S.platform === "darwin") {
-    // The Claude desktop app keeps its own Claude Code here. Not a documented location, so search instead of assuming, and fall through when it is not there.
-    const base = joinPath(S.home, "Library", "Application Support", "Claude", "claude-code");
+  // The Claude desktop app keeps its own Claude Code under these folders. Not a documented location, so search, test by running, and fall through when nothing is there.
+  const bases = S.platform === "darwin" ? [joinPath(S.home, "Library", "Application Support", "Claude", "claude-code")]
+    : S.platform === "win32" ? [joinPath(S.home, "AppData", "Roaming", "Claude", "claude-code"), joinPath(S.home, "AppData", "Local", "Claude", "claude-code")] : [];
+  const exe = S.platform === "win32" ? "claude.exe" : "claude";
+  const walk = async (dir, depth) => {
+    const out = [];
+    for (const e of await d.fs.readdir(dir).catch(() => [])) {
+      if (e.isFile && e.name === exe) out.push(joinPath(dir, e.name));
+      else if (e.isDirectory && depth > 0) out.push(...(await walk(joinPath(dir, e.name), depth - 1)));
+    }
+    return out;
+  };
+  for (const base of bases) {
     const num = (v) => v.split(".").map((n) => Number(n) || 0);
     const cmp = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (y[i] || 0) - (x[i] || 0); return 0; };
     const vers = (await d.fs.readdir(base).catch(() => [])).filter((e) => e.isDirectory && /^\d+\.\d+/.test(e.name)).map((e) => e.name).sort(cmp);
-    for (const v of vers) for (const h of await d.fs.readdir(joinPath(base, v)).catch(() => [])) {
-      const bin = joinPath(base, v, h.name, "claude.app", "Contents", "MacOS", "claude");
-      if ((await d.fs.exists(bin).catch(() => false)) && (await runs(shq(bin)))) { S.claude = shq(bin); S.claudeFrom = "Claude 앱에 들어 있는 Claude Code " + v; return; }
+    for (const v of vers) for (const bin of await walk(joinPath(base, v), 5)) {
+      if (await runs(S.platform === "win32" ? `"${bin}"` : shq(bin))) { S.claude = shq(bin); S.claudeFrom = "Claude 앱에 들어 있는 Claude Code " + v; return; }
     }
   }
 }
 async function findPlugin() {
   S.pluginOk = false; if (!S.claude) return;
-  const r = await S.desktop.childProcess.exec(S.platform === "win32" ? `${S.claude} plugin list` : `${MAC_PATH} ${S.claude} plugin list`, { timeout: 30000 }).catch(() => null);
+  const r = await S.desktop.childProcess.exec(S.platform === "win32" ? `${S.claude.replace(/^& /, "")} plugin list` : `${MAC_PATH} ${S.claude} plugin list`, { timeout: 30000 }).catch(() => null);
   S.pluginOk = !!r && /hyperlesson@hyperlesson/.test(r.stdout || "");
 }
 const claudeLine = (rest) => `${S.claude || "claude"} ${rest}`;

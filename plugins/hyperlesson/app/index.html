@@ -327,6 +327,31 @@ async function findPlugin() {
   S.pluginOk = !!r && /hyperlesson@hyperlesson/.test(r.stdout || "");
 }
 const claudeLine = (rest) => `${S.claude || "claude"} ${rest}`;
+const claudeExec = (rest, timeout) => S.desktop.childProcess.exec(S.platform === "win32" ? `${S.claude.replace(/^& /, "")} ${rest}` : `${MAC_PATH} ${S.claude} ${rest}`, { timeout }).catch(() => null);
+// true: signed in, false: not signed in, null: could not tell (then nothing is blocked)
+async function findAuth() {
+  S.authOk = null; if (!S.claude) return;
+  const r = await claudeExec("auth status", 20000);
+  try { S.authOk = !!JSON.parse((r && r.stdout) || "").loggedIn; } catch { S.authOk = null; }
+}
+function askLogin(after) {
+  $("#drawer").hidden = false; $("#termCmd").textContent = "Claude 로그인";
+  const ask = $("#termAsk"); ask.hidden = false;
+  ask.innerHTML = `<span>이 컴퓨터의 Claude Code에 아직 로그인하지 않았습니다. 버튼을 누르면 브라우저에 로그인 화면이 열립니다.</span><button id="askLogin">브라우저로 로그인</button>`;
+  $("#askLogin").onclick = () => login(after);
+}
+async function login(after) {
+  if (S.loggingIn) return; S.loggingIn = true;
+  $("#drawer").hidden = false; $("#termCmd").textContent = "Claude 로그인";
+  const ask = $("#termAsk"); ask.hidden = false;
+  ask.innerHTML = `<span>브라우저에 Claude 로그인 화면을 열었습니다. 로그인하고 승인을 누르면 여기서 자동으로 이어집니다. (5분 동안 기다립니다)</span>`;
+  await claudeExec("auth login --claudeai", 300000);
+  S.loggingIn = false; await findAuth();
+  if (S.authOk) { ask.hidden = true; toast("Claude에 로그인되었습니다."); paint(); if (after) after(); return; }
+  ask.innerHTML = `<span>로그인이 끝나지 않았습니다. 브라우저에서 승인을 누른 뒤 다시 시도해 주세요. 브라우저가 코드를 보여 주면 "터미널로 로그인"을 눌러 그 코드를 붙여 넣습니다.</span><button id="askLogin">다시 시도</button><button class="ghost" id="askLoginTerm">터미널로 로그인</button>`;
+  $("#askLogin").onclick = () => login(after);
+  $("#askLoginTerm").onclick = () => { ask.hidden = true; runLineNow(claudeLine("auth login"), "Claude 로그인", S.home); };
+}
 async function nodeRun(script, timeout = 15000) {
   const r = await S.desktop.childProcess.exec(nodeCmd("-"), { cwd: S.wsAbs || undefined, input: OUT + "\n" + script, timeout });
   if (r.code !== 0 || !r.stdout) {
@@ -361,7 +386,7 @@ async function connect() {
     const expand = (p) => { let a = p.startsWith("~") ? S.home + p.slice(1) : p; return S.platform === "win32" ? a.replace(/\//g, "\\") : a; };
     const isWs = async (a) => (await d.fs.exists(joinPath(a, "hyperlesson-workspace.json")).catch(() => false)) || (await d.fs.exists(joinPath(a, "engine", "dashboard.mjs")).catch(() => false));
     S.expand = expand;
-    await findClaude(); await findPlugin();
+    await findClaude(); await findPlugin(); await findAuth();
     let found = "";
     for (const c of [...new Set([S.ws, "~/hyperlessons", "~/Claude Code/Lesson setup", "~/lesson-work"])]) { if (c && (await isWs(expand(c)))) { found = c; break; } }
     if (!found && S.platform !== "win32") {
@@ -452,7 +477,14 @@ function runCommand(cmd) {
   if (!safeCommand(cmd)) return toast("실행할 수 없는 명령입니다: " + cmd);
   runLine(claudeLine(`"${cmd}"`), cmd);
 }
-function runLine(line, cmd, cwd) {
+async function runLine(line, cmd, cwd) {
+  if (S.claude && S.desktop?.pty && (S.wsOk || cwd)) {
+    await findAuth();
+    if (S.authOk === false) return askLogin(() => runLineNow(line, cmd, cwd));
+  }
+  runLineNow(line, cmd, cwd);
+}
+function runLineNow(line, cmd, cwd) {
   S.runCwd = cwd || S.wsAbs;
   $("#drawer").hidden = false; $("#termCmd").textContent = line;
   if (!(S.wsOk || cwd) || !S.desktop?.pty) {
@@ -594,8 +626,9 @@ function statusHTML() {
   const prep = !full || L ? "" : `<div class="card" style="max-width:none;margin-bottom:16px"><h2 style="margin:0 0 4px;font-size:16px">준비하기</h2><p style="margin:0 0 10px;color:var(--muted);font-size:13px">위에서부터 차례로 누릅니다. 버튼을 누르면 이 창 안의 터미널에서 아래 적힌 명령이 실행되고, 끝나면 "다시 검사"를 누릅니다.</p>
     <div class="tablewrap"><table><tbody>
     ${prepRow(1, "Claude Code 찾기", !!S.claude, S.claudeFrom, "터미널에도 Claude 앱 안에도 Claude Code가 없습니다. code.claude.com 의 설치 안내대로 설치하거나, 아래에 claude 실행 파일 경로를 적어 주세요.", "")}
-    ${prepRow(2, "hyperlesson 플러그인", !!S.pluginOk, "설치되어 있습니다.", "실행할 명령: " + pluginLine() + " (이미 설치했다면 건너뜁니다. 처음이면 Claude 로그인을 먼저 묻습니다.)", S.claude ? `<button class="btn" id="prepPlugin">플러그인 설치</button>` : "")}
-    ${prepRow(3, "작업 폴더 만들고 준비 실행", false, "", `${S.ws} 폴더를 만들고 그 안에서 ${claudeLine('"/hyperlesson-setup"')} 을 실행합니다. Claude가 이 컴퓨터에 빠진 프로그램(node, ffmpeg 등)을 검사하고 설치를 도와줍니다.`, S.claude ? `<button class="btn" id="prepSetup">준비 실행</button>` : "")}
+    ${prepRow(2, "Claude 로그인", S.authOk !== false, S.authOk ? "로그인되어 있습니다." : "확인하지 못했습니다. 실행할 때 로그인을 물을 수 있습니다.", "버튼을 누르면 브라우저에 로그인 화면이 열립니다. Claude 앱과 같은 계정으로 로그인합니다.", S.claude ? `<button class="btn" id="prepLogin">브라우저로 로그인</button>` : "")}
+    ${prepRow(3, "hyperlesson 플러그인", !!S.pluginOk, "설치되어 있습니다.", "실행할 명령: " + pluginLine() + " (이미 설치했다면 건너뜁니다.)", S.claude ? `<button class="btn" id="prepPlugin">플러그인 설치</button>` : "")}
+    ${prepRow(4, "작업 폴더 만들고 준비 실행", false, "", `${S.ws} 폴더를 만들고 그 안에서 ${claudeLine('"/hyperlesson-setup"')} 을 실행합니다. Claude가 이 컴퓨터에 빠진 프로그램(node, ffmpeg 등)을 검사하고 설치를 도와줍니다.`, S.claude ? `<button class="btn" id="prepSetup">준비 실행</button>` : "")}
     </tbody></table></div>
     <div class="row" style="margin-top:10px"><button class="btn primary" id="prepRecheck">다시 검사</button></div></div>`;
   return `<div class="head"><div><h1>연결 상태</h1><p>이 앱은 화면만 맡고, 실제 작업은 작업 폴더의 hyperlesson 엔진과 Claude Code가 합니다.</p></div></div>
@@ -674,6 +707,7 @@ function bind(v) {
       if (S.desktop?.fs) connectClick(); else { toast("저장했습니다. 설치한 앱에서 연결됩니다."); paint(); }
     };
     const eu = $("#engUpdate"); if (eu) eu.onclick = () => runLine(updateLine(), "엔진 업데이트");
+    const pl = $("#prepLogin"); if (pl) pl.onclick = () => login();
     const pp = $("#prepPlugin"); if (pp) pp.onclick = () => runLine(pluginLine(), "플러그인 설치", S.home);
     const ps = $("#prepSetup"); if (ps) ps.onclick = async () => { const dir = S.expand(S.ws); try { await S.desktop.fs.mkdir(dir, { recursive: true }); runLine(claudeLine('"/hyperlesson-setup"'), "/hyperlesson-setup", dir); } catch (e) { toast("폴더를 만들지 못했습니다: " + e.message); } };
     const pr = $("#prepRecheck"); if (pr) pr.onclick = () => connectClick();

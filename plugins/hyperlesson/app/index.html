@@ -162,6 +162,36 @@ td.wrap { white-space: normal; min-width: 240px; }
 .drawer .ask button { background: #f3d9a4; color: #1d1608; border: 0; border-radius: 5px; padding: 3px 10px; font-weight: 600; font-size: 12.5px; }
 .drawer .ask button.ghost { background: none; color: inherit; border: 1px solid currentColor; }
 #term { flex: 1; min-height: 0; padding: 6px 0 0 10px; overflow: hidden; }
+.drawer.ui { height: 48vh; }
+#work { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#work[hidden] { display: none; }
+#workNow { padding: 6px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; border-bottom: 1px solid #222b3a; }
+#workNow .dot { width: 8px; height: 8px; border-radius: 50%; background: #5d6878; flex: none; }
+#workNow.busy .dot { background: #7d96ff; animation: wpulse 1.2s infinite; }
+#workNow span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes wpulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { #workNow.busy .dot { animation: none; } }
+#workLog { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.wmsg { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 84ch; }
+.wmsg.me { align-self: flex-end; background: #22304f; border-radius: 8px; padding: 5px 10px; }
+.wmsg.act { color: #8491a6; font-size: 12.5px; font-family: var(--font-mono); }
+.wmsg.err { color: #ffb4a8; }
+.wcard { background: #1b2331; border: 1px solid #39445a; border-radius: 8px; padding: 10px 12px; max-width: 84ch; }
+.wcard h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.wcard p { margin: 0 0 6px; font-size: 13px; opacity: 0.8; overflow-wrap: anywhere; }
+.wcard .opts { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.wcard .opt { text-align: left; background: none; color: inherit; border: 1px solid #39445a; border-radius: 6px; padding: 6px 10px; font-size: 13.5px; }
+.wcard .opt[aria-pressed="true"] { border-color: #7d96ff; background: #22304f; }
+.wcard .opt small { display: block; opacity: 0.7; font-size: 12.5px; }
+.wcard input[type="text"] { width: 100%; background: #0d1117; color: inherit; border: 1px solid #39445a; border-radius: 6px; padding: 6px 8px; font-size: 13.5px; }
+.wcard .row2 { display: flex; gap: 8px; margin-top: 4px; }
+.wcard .go { background: #7d96ff; color: #0c1020; border: 0; border-radius: 6px; padding: 5px 14px; font-weight: 600; font-size: 13px; }
+.wcard .no { background: none; color: inherit; border: 1px solid #39445a; border-radius: 6px; padding: 5px 14px; font-size: 13px; }
+.wcard.done { opacity: 0.6; }
+#workRaw { height: 40%; flex: none; margin: 0; padding: 8px 12px; overflow: auto; font-size: 11.5px; font-family: var(--font-mono); border-top: 1px solid #222b3a; white-space: pre-wrap; overflow-wrap: anywhere; }
+#workForm { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid #222b3a; }
+#workForm input { flex: 1; min-width: 0; background: #161c26; color: inherit; border: 1px solid #39445a; border-radius: 6px; padding: 7px 10px; font-size: 14px; }
+#workForm button { background: #7d96ff; color: #0c1020; border: 0; border-radius: 6px; padding: 0 14px; font-weight: 600; font-size: 13px; }
 #termtext { flex: 1; margin: 0; padding: 12px; font-family: var(--font-mono); font-size: 13px; white-space: pre-wrap; overflow: auto; }
 .toast { position: fixed; right: 18px; top: 18px; background: var(--ink); color: var(--bg); padding: 9px 14px; border-radius: 8px; font-size: 13.5px; max-width: 420px; z-index: 5; box-shadow: 0 6px 24px rgba(0,0,0,0.25); }
 
@@ -203,12 +233,20 @@ td.wrap { white-space: normal; min-width: 240px; }
     <div class="drawer" id="drawer" hidden>
       <header>
         <b>작업 창</b><span id="termCmd"></span>
+        <button id="workRawBtn" hidden>자세히 보기</button>
+        <button id="workTermBtn" hidden>터미널로 실행</button>
         <button id="termStop" hidden>작업 끝내기</button>
         <button id="termHide">접기</button>
       </header>
       <div class="ask" id="termAsk" hidden></div>
       <div id="term" hidden></div>
       <pre id="termtext" hidden></pre>
+      <div id="work" hidden>
+        <div id="workNow"><span class="dot"></span><span id="workNowText"></span></div>
+        <div id="workLog" aria-live="polite"></div>
+        <pre id="workRaw" hidden></pre>
+        <form id="workForm"><input id="workInput" type="text" autocomplete="off" aria-label="Claude에게 말하기" placeholder="Claude에게 말하기 (예: 3번 슬라이드 제목을 바꿔 줘)"><button type="submit">보내기</button></form>
+      </div>
     </div>
   </main>
 </div>
@@ -473,10 +511,148 @@ function fitTerm() {
 function safeCommand(cmd) { return /^\/hyperlesson-[a-z]+( [^"'`$;&|<>\\\r\n]*)?$/.test(cmd); }
 const updateLine = () => [claudeLine("plugin marketplace update hyperlesson"), claudeLine("plugin update hyperlesson@hyperlesson"), claudeLine('"/hyperlesson-setup"')].join("; ");
 const pluginLine = () => [claudeLine("plugin marketplace add Son-O-Today/hyperlesson"), claudeLine("plugin install hyperlesson@hyperlesson")].join("; ");
-function runCommand(cmd) {
+async function runCommand(cmd) {
   if (!safeCommand(cmd)) return toast("실행할 수 없는 명령입니다: " + cmd);
-  runLine(claudeLine(`"${cmd}"`), cmd);
+  if (!(S.wsOk && S.claude && S.desktop?.childProcess?.spawn)) return runLine(claudeLine(`"${cmd}"`), cmd);
+  await findAuth();
+  if (S.authOk === false) return askLogin(() => runWork(cmd));
+  runWork(cmd);
 }
+
+// ---------- work panel: Claude Code without a terminal ----------
+// Claude Code runs headless and prints one JSON event per line; questions and permission requests arrive as
+// control_request lines and are answered on stdin. Event shapes recorded with Claude Code 2.1.355 (2026-12-23).
+const W = { proc: null, buf: "", busy: false, cmd: "", raw: "", waiting: 0 };
+const WORK_ARGS = "-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --permission-mode acceptEdits";
+function workOpen() {
+  $("#drawer").hidden = false; $("#drawer").classList.add("ui");
+  $("#term").hidden = true; $("#termtext").hidden = true; $("#termAsk").hidden = true; $("#work").hidden = false;
+  $("#workRawBtn").hidden = false; $("#workTermBtn").hidden = false;
+}
+function workClose() { $("#drawer").classList.remove("ui"); $("#work").hidden = true; $("#workRawBtn").hidden = true; $("#workTermBtn").hidden = true; }
+function workAdd(kind, text) {
+  const log = $("#workLog"), el = document.createElement("div");
+  el.className = "wmsg " + kind; el.textContent = text; log.appendChild(el); log.scrollTop = log.scrollHeight; return el;
+}
+function workNow(text, busy) { W.busy = !!busy; $("#workNow").classList.toggle("busy", !!busy); $("#workNowText").textContent = text; }
+function workRaw(line) { W.raw = (W.raw + line + "\n").slice(-300000); const r = $("#workRaw"); if (!r.hidden) { r.textContent = W.raw; r.scrollTop = r.scrollHeight; } }
+const relWs = (x) => { const a = String(x || "").replace(/\\/g, "/"), w = String(S.wsAbs || "").replace(/\\/g, "/"); return a.toLowerCase().startsWith(w.toLowerCase() + "/") ? a.slice(w.length + 1) : a; };
+// what Claude is doing now, in Claude's own words where it gave them (no fixed word list here)
+function toolLine(name, input) {
+  const i = input || {};
+  const what = i.description || i.file_path || i.notebook_path || i.path || i.pattern || i.url || i.query || i.skill || i.command || "";
+  return (name + (what ? ": " + relWs(what) : "")).replace(/\s+/g, " ").slice(0, 160);
+}
+function workSend(obj) { workRaw("> " + JSON.stringify(obj)); return W.proc ? W.proc.stdin.write(JSON.stringify(obj) + "\n").catch((e) => workAdd("err", "보내지 못했습니다: " + e.message)) : null; }
+function workSay(text) { workAdd("me", text); workNow("Claude가 읽는 중", true); workSend({ type: "user", message: { role: "user", content: text } }); }
+function workAnswer(id, response) { workSend({ type: "control_response", response: { subtype: "success", request_id: id, response } }); W.waiting = Math.max(0, W.waiting - 1); workNow("이어서 진행하는 중", true); }
+function workWait(card, text) {
+  W.waiting++; $("#workLog").appendChild(card); $("#workLog").scrollTop = $("#workLog").scrollHeight;
+  workNow(text, false); notify("hyperlesson: " + text);
+}
+function questionCard(id, input) {
+  const card = document.createElement("div"); card.className = "wcard";
+  const picks = [];
+  (input.questions || []).forEach((q, qi) => {
+    const h = document.createElement("h4"); h.textContent = q.question || q.header || "질문"; card.appendChild(h);
+    const box = document.createElement("div"); box.className = "opts"; card.appendChild(box);
+    const chosen = new Set(); const free = document.createElement("input"); free.type = "text"; free.placeholder = "직접 입력 (고르는 대신 적어도 됩니다)";
+    (q.options || []).forEach((o) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "opt"; b.setAttribute("aria-pressed", "false");
+      b.textContent = o.label; if (o.description) { const sm = document.createElement("small"); sm.textContent = o.description; b.appendChild(sm); }
+      b.onclick = () => {
+        if (!q.multiSelect) { chosen.clear(); box.querySelectorAll(".opt").forEach((x) => x.setAttribute("aria-pressed", "false")); }
+        if (chosen.has(o.label)) { chosen.delete(o.label); b.setAttribute("aria-pressed", "false"); } else { chosen.add(o.label); b.setAttribute("aria-pressed", "true"); }
+      };
+      box.appendChild(b);
+    });
+    box.appendChild(free);
+    picks[qi] = () => free.value.trim() || [...chosen].join(", ");
+  });
+  const go = document.createElement("button"); go.type = "button"; go.className = "go"; go.textContent = "답 보내기"; card.appendChild(go);
+  go.onclick = () => {
+    const answers = {}; let missing = false;
+    (input.questions || []).forEach((q, qi) => { const a = picks[qi](); if (!a) missing = true; answers[q.question] = a; });
+    if (missing) return toast("질문마다 하나를 고르거나 직접 적어 주세요.");
+    card.classList.add("done"); card.querySelectorAll("button,input").forEach((x) => (x.disabled = true));
+    workAnswer(id, { behavior: "allow", updatedInput: { ...input, answers } });
+  };
+  return card;
+}
+function permitCard(id, name, input, why) {
+  const card = document.createElement("div"); card.className = "wcard";
+  const h = document.createElement("h4"); h.textContent = "허용할까요?"; card.appendChild(h);
+  const d = document.createElement("p"); d.textContent = why + " " + toolLine(name, input); card.appendChild(d);
+  const row = document.createElement("div"); row.className = "row2"; card.appendChild(row);
+  const done = (response) => { card.classList.add("done"); card.querySelectorAll("button").forEach((x) => (x.disabled = true)); workAnswer(id, response); };
+  const ok = document.createElement("button"); ok.type = "button"; ok.className = "go"; ok.textContent = "허용"; ok.onclick = () => done({ behavior: "allow", updatedInput: input }); row.appendChild(ok);
+  const no = document.createElement("button"); no.type = "button"; no.className = "no"; no.textContent = "거부"; no.onclick = () => done({ behavior: "deny", message: "사용자가 거부했습니다." }); row.appendChild(no);
+  return card;
+}
+function workEvent(e) {
+  if (e.type === "control_request") {
+    const r = e.request || {};
+    if (r.subtype !== "can_use_tool") return;
+    const input = r.input || {};
+    if (r.tool_name === "AskUserQuestion") return workWait(questionCard(e.request_id, input), "답을 기다리는 중");
+    // File changes inside the workspace and commands are allowed without asking (the person's choice, 2026-12-23).
+    // A file tool that points outside the workspace still asks. Commands cannot be confined to a folder from here.
+    const file = input.file_path || input.notebook_path || "";
+    const abs = /^([a-zA-Z]:[\\/]|[\\/]|~)/.test(file);
+    if (file && abs && relWs(file) === String(file).replace(/\\/g, "/")) return workWait(permitCard(e.request_id, r.tool_name, input, "작업 폴더 밖의 파일입니다."), "승인을 기다리는 중");
+    return workAnswer(e.request_id, { behavior: "allow", updatedInput: input });
+  }
+  if (e.type === "system" && e.subtype === "init") return workNow("시작했습니다", true);
+  if (e.type === "assistant") {
+    for (const c of e.message?.content || []) {
+      if (c.type === "text" && c.text.trim()) workAdd("claude", c.text.trim());
+      else if (c.type === "tool_use" && c.name !== "AskUserQuestion") { const t = toolLine(c.name, c.input); workAdd("act", t); workNow(t, true); }
+    }
+    return;
+  }
+  if (e.type === "result") {
+    if (e.is_error) workAdd("err", String(e.result || "오류로 멈췄습니다."));
+    workNow(e.is_error ? "오류로 멈췄습니다" : "이번 단계가 끝났습니다. 이어서 말하거나 다음 단계를 누르세요.", false);
+    notify(e.is_error ? "hyperlesson: 오류로 멈췄습니다." : "hyperlesson: 단계가 끝났습니다.");
+    if (live()) refresh();
+  }
+}
+function runWork(cmd) {
+  workOpen(); $("#termCmd").textContent = cmd;
+  if (W.proc) return workSay(cmd);
+  W.cmd = cmd; W.buf = ""; W.waiting = 0;
+  const line = S.platform === "win32" ? `${S.claude.replace(/^& /, "")} ${WORK_ARGS}` : `${MAC_PATH} ${S.claude} ${WORK_ARGS}`;
+  let p;
+  try { p = S.desktop.childProcess.spawn(line, [], { cwd: S.wsAbs, shell: true }); } catch (e) { workClose(); return runLine(claudeLine(`"${cmd}"`), cmd); }
+  W.proc = p; $("#termStop").hidden = false;
+  p.stdout.on("data", (chunk) => {
+    W.buf += chunk; let i;
+    while ((i = W.buf.indexOf("\n")) >= 0) {
+      const one = W.buf.slice(0, i); W.buf = W.buf.slice(i + 1); if (!one.trim()) continue;
+      workRaw("< " + one);
+      let e; try { e = JSON.parse(one); } catch { continue; }
+      try { workEvent(e); } catch (err) { workRaw("! " + err.message); }
+    }
+  });
+  p.stderr.on("data", (chunk) => workRaw("! " + chunk));
+  p.on("error", (err) => { if (W.proc === p) W.proc = null; $("#termStop").hidden = !S.pty; workAdd("err", "Claude를 실행하지 못했습니다: " + err.message + " (위의 \"터미널로 실행\"을 눌러 보세요)"); workNow("실행하지 못했습니다", false); });
+  p.on("exit", (code) => { if (W.proc !== p) return; W.proc = null; $("#termStop").hidden = !S.pty; workNow(code ? "작업 창이 끝났습니다 (코드 " + code + "). \"자세히 보기\"에 기록이 있습니다." : "작업 창이 끝났습니다", false); if (live()) refresh(); });
+  workSay(cmd);
+}
+$("#workForm").onsubmit = (ev) => {
+  ev.preventDefault(); const t = $("#workInput").value.trim(); if (!t) return;
+  $("#workInput").value = "";
+  if (W.proc) return workSay(t);
+  if (!(S.wsOk && S.claude)) return toast("작업 폴더에 연결된 뒤에 쓸 수 있습니다.");
+  runWorkText(t);
+};
+async function runWorkText(t) { await findAuth(); if (S.authOk === false) return askLogin(() => { runWork(t); }); runWork(t); }
+$("#workRawBtn").onclick = () => { const r = $("#workRaw"); r.hidden = !r.hidden; $("#workRawBtn").textContent = r.hidden ? "자세히 보기" : "자세히 닫기"; if (!r.hidden) { r.textContent = W.raw; r.scrollTop = r.scrollHeight; } };
+$("#workTermBtn").onclick = async () => {
+  const cmd = W.cmd; if (!cmd || !safeCommand(cmd)) return toast("터미널로 다시 실행할 단계가 없습니다.");
+  if (W.proc) { await W.proc.kill().catch(() => {}); W.proc = null; }
+  workClose(); runLineNow(claudeLine(`"${cmd}"`), cmd);
+};
 async function runLine(line, cmd, cwd) {
   if (S.claude && S.desktop?.pty && (S.wsOk || cwd)) {
     await findAuth();
@@ -485,6 +661,7 @@ async function runLine(line, cmd, cwd) {
   runLineNow(line, cmd, cwd);
 }
 function runLineNow(line, cmd, cwd) {
+  workClose();
   S.runCwd = cwd || S.wsAbs;
   $("#drawer").hidden = false; $("#termCmd").textContent = line;
   if (!(S.wsOk || cwd) || !S.desktop?.pty) {
@@ -517,7 +694,7 @@ function startPty(line) {
   S.term.focus();
 }
 $("#termHide").onclick = () => ($("#drawer").hidden = true);
-$("#termStop").onclick = async () => { if (S.pty) { await S.pty.kill().catch(() => {}); } };
+$("#termStop").onclick = async () => { if (W.proc) { await W.proc.kill().catch(() => {}); } if (S.pty) { await S.pty.kill().catch(() => {}); } };
 
 // ---------- views ----------
 const view = () => { const h = location.hash.slice(1); return ["projects", "new-lesson", "usage", "status"].includes(h) ? h : "projects"; };

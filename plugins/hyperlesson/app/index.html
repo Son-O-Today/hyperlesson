@@ -301,7 +301,7 @@ pre.doc { margin: 0; padding: 14px 16px; background: var(--bg); border-radius: 8
   <aside class="rail">
     <div class="brand">
       <canvas id="logo" width="68" height="68" aria-hidden="true"></canvas>
-      <div><b>hyperlesson</b><small id="ver">스튜디오</small></div>
+      <div><b>hyperlesson</b><small id="ver">스튜디오</small><small id="verWs" style="overflow-wrap:anywhere"></small></div>
     </div>
     <nav class="nav" aria-label="화면">
       <a href="#projects" data-view="projects">시리즈 <span class="count" id="navCount"></span></a>
@@ -356,6 +356,9 @@ let toastTimer;
 function toast(msg, ms = 4500) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), ms); }
 
 const STATUS = { passed: "완료", todo: "대기", stale: "다시 필요", waiting: "확인 필요", running: "진행 중", failed: "실패", skipped: "건너뜀" };
+// keep in step with the plugin version when the app changes
+const APP_VERSION = "0.13.3", ENGINE_NEEDS = "0.12.0";
+const verLess = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
 const WHO = { claude: "Claude", person: "사람", tool: "스크립트", hf: "HyperFrames" };
 
 // ---------- sample data (shown only when the engine is not connected) ----------
@@ -528,6 +531,7 @@ async function connect() {
     if (!found) throw new Error(`hyperlesson 작업 폴더를 찾지 못했습니다 (${S.ws}). 처음이면 연결 상태 화면의 "준비하기"를 차례로 눌러 주세요. 이미 쓰던 폴더가 있으면 그 경로를 적어 주세요.`);
     if (found !== S.ws) { S.ws = found; store.set("ws", found); }
     S.wsAbs = expand(found); S.wsOk = true;
+    S.otherWs = found !== "~/hyperlessons" && (await isWs(expand("~/hyperlessons")));
     if (!(await d.fs.exists(joinPath(S.wsAbs, "engine", "dashboard.mjs")))) {
       const ver = (await d.fs.readFile(joinPath(S.wsAbs, "engine", ".plugin-version"), "utf8").catch(() => "")).trim();
       S.engineOld = ver || "알 수 없음";
@@ -1265,12 +1269,23 @@ function paint() {
   document.querySelectorAll(".nav a").forEach((a) => a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   const D = data();
   $("#navCount").textContent = D.courses.length;
-  $("#ver").textContent = live() && S.state?.version ? "엔진 " + S.state.version : "스튜디오";
+  $("#ver").textContent = "앱 " + APP_VERSION + (live() && S.state?.version ? " · 엔진 " + S.state.version : "");
+  $("#verWs").textContent = S.wsOk ? "작업 폴더 " + S.ws : "";
   // connection box and banner
   const conn = $("#conn"), btn = $("#connBtn"), ban = $("#banner");
   conn.className = "conn" + (live() ? " live" : S.connError ? " err" : "");
   btn.hidden = true; ban.hidden = false;
-  if (live()) { $("#connText").textContent = "엔진 연결됨"; ban.hidden = true; }
+  if (live()) {
+    $("#connText").textContent = "엔진 연결됨"; ban.hidden = true;
+    // an old workspace still connects, but the series commands need a newer engine: say which folder this is and offer both ways out
+    if (S.state?.version && verLess(S.state.version, ENGINE_NEEDS)) {
+      const other = S.ws !== "~/hyperlessons" && S.otherWs;
+      ban.hidden = false;
+      ban.innerHTML = `<b>작업 폴더의 엔진이 오래됐습니다.</b><span>지금 연결된 폴더는 ${esc(S.ws)} 이고 엔진이 ${esc(S.state.version)} 입니다. 시리즈 만들기는 ${ENGINE_NEEDS} 이상이 필요합니다.</span>${other ? `<button class="btn primary" id="banSwitch">~/hyperlessons 폴더로 바꾸기</button>` : ""}<button class="btn" id="banUpdate2">이 폴더의 엔진 업데이트</button>`;
+      const bs = $("#banSwitch"); if (bs) bs.onclick = () => { if (S.dashChild) { S.dashChild.kill().catch(() => {}); S.dashChild = null; } S.ws = "~/hyperlessons"; store.set("ws", S.ws); S.state = null; S.rawState = ""; S.rawDetail = {}; S.port = 0; S.details = {}; S.usage = null; S.series = ""; store.set("series", ""); S.lessonView = ""; store.set("lessonView", ""); connect(); };
+      $("#banUpdate2").onclick = () => runLine(updateLine(), "엔진 업데이트");
+    }
+  }
   else if (S.mode === "preview") {
     $("#connText").textContent = "미리 보기";
     ban.innerHTML = `<b>예시 데이터입니다.</b><span>내 강의를 보고 단계를 실행하려면 Claude 데스크톱 앱에서 이 페이지를 앱으로 설치하세요.</span>`;

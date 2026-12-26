@@ -1,6 +1,6 @@
 {
   "name": "hyperlesson",
-  "version": "0.13.2",
+  "version": "0.13.3",
   "description": "어떤 자료(PDF, PPTX, 문서, 링크)든 HyperFrames 강의 슬라이드쇼와 영상으로 만드는 도우미. /hyperlesson-setup 으로 시작한다.",
   "author": {
     "name": "Che60"

@@ -185,11 +185,16 @@ td.wrap { white-space: normal; min-width: 240px; }
 .panel2 details > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 /* lesson screen: steps across the top, the result large on the left, what to do on the right */
 .steps5 { display: flex; gap: 6px; margin: 4px 0 10px; }
-.steps5 .st { flex: 1; min-width: 0; border-top: 4px solid var(--todo); padding: 6px 2px 0; font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; }
+.steps5 .st { flex: 1; min-width: 0; border: 0; border-top: 4px solid var(--todo); background: none; text-align: left; border-radius: 0 0 6px 6px; padding: 6px 6px 6px; font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; }
 .steps5 .st b { font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .steps5 .st small { font-size: 12px; white-space: nowrap; }
 .steps5 .st.passed { border-color: var(--ok); } .steps5 .st.waiting { border-color: var(--wait); } .steps5 .st.failed { border-color: var(--bad); }
 .steps5 .st.stale { border-color: var(--stale); } .steps5 .st.running { border-color: var(--run); }
+.steps5 .st:hover, .steps5 .st[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.steps5 .st::after { content: "▾"; margin-left: auto; font-size: 11px; opacity: 0.6; }
+.steps5 .st[aria-expanded="true"]::after { content: "▴"; }
+.phasebox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 14px; overflow: hidden; }
+.phasebox .detail { border-bottom: 0; }
 .steps5 .st.skipped b { color: var(--muted); font-weight: 400; }
 .nowline { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; font-size: 14px; }
 .nowline .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--todo); flex: none; }
@@ -1003,6 +1008,19 @@ async function loadDoc(path) {
   if (S.docs[path] === text) return;
   S.docs[path] = text; if (lessonOpen()) paint();
 }
+// one phase opened from the step strip: its stages with what each did, its files, and a button to run it again
+function phaseBoxHTML(c, l, ph) {
+  const D = data(), key = c.id + "/" + l.id, det = S.details[key], st = Object.fromEntries(l.stages.map((s) => [s.id, s.status]));
+  const list = D.stages.filter((s) => s.phase === ph.id && st[s.id]);
+  let h = `<div class="phasebox"><div class="detail"><div class="cmds"><span class="lab">${esc(ph.t)} 단계</span><button class="btn" data-cmd="${esc(ph.cmd + " " + l.id)}" data-phase="${esc(ph.id)}">이 단계만 다시 실행</button></div><div id="renderAsk-p-${esc(l.id)}"></div>`;
+  if (!list.length) h += `<p style="margin:0;color:var(--muted)">이 강에는 이 단계가 없습니다.</p>`;
+  for (const s of list) {
+    const note = det?.notes?.[s.id], files = (det?.files?.[s.id] || []).filter((f) => f.exists).map((f) => `<a href="${fileHref(f.path)}" target="_blank" rel="noopener">${esc(f.label)} 열기</a>`).join("");
+    const chk = s.id === "check" && det?.check?.out && st[s.id] === "failed" ? `<pre class="out">${esc(det.check.out)}</pre>` : "";
+    h += `<div class="stage"><span class="pill ${esc(st[s.id])}">${esc(STATUS[st[s.id]] || st[s.id])}</span><div><span class="t">${esc(s.t)}</span><span class="who">${esc(WHO[s.who] || s.who)}</span><p>${esc(s.does)}</p>${note ? `<p class="note">${esc(note)}</p>` : ""}${files ? `<div class="files">${files}</div>` : ""}${chk}</div></div>`;
+  }
+  return h + `</div></div>`;
+}
 function lessonHTML(c, l) {
   const D = data(), key = c.id + "/" + l.id, det = S.details[key], x = S.extra[c.id]?.[l.id] || {}, st = x.state || {};
   const [cls, label] = lessonLabel(c, l), auto = (S.info[c.id] || {}).mode === "auto";
@@ -1011,8 +1029,10 @@ function lessonHTML(c, l) {
   let h = `<div class="head"><div><button class="btn" id="backLesson">${esc(c.title)} 시리즈로</button><h1 style="margin-top:12px">${esc(l.title || l.id)}</h1><p style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="chip mono">${esc(l.id)}</span><span class="chip">${auto ? "자동" : "수동"}</span><span class="pill ${cls}">${esc(label)}</span></p></div></div>
     <div class="steps5">` + D.phases.map((ph, i) => {
       let s = phaseState(l, ph); if (s === "todo" && working && W.busy && ph.id === nextPhase) s = "running";
-      return `<div class="st ${s}"><b>${i + 1}. ${esc(ph.t)}</b><small>${esc(STATUS[s] || s)}</small></div>`;
+      return `<button class="st ${s}" data-phasepick="${esc(ph.id)}" aria-expanded="${S.phasePick?.[key] === ph.id}"><b>${i + 1}. ${esc(ph.t)}</b><small>${esc(STATUS[s] || s)}</small></button>`;
     }).join("") + `</div>`;
+  const picked = D.phases.find((ph) => ph.id === S.phasePick?.[key]);
+  if (picked) h += phaseBoxHTML(c, l, picked);
   const nx = l.next ? D.stages.find((s) => s.id === l.next.stage) : null;
   const idle = cls === "passed" ? "완성했습니다. 결과물은 오른쪽에서 엽니다." : st.blocked ? "막힌 곳이 있어 멈췄습니다." : st.awaitingFinal ? "검수할 것을 확인해 주세요. 승인하면 영상을 렌더합니다."
     : l.done === 0 ? "아직 시작하지 않았습니다." : nx ? "멈춰 있습니다. 다음 단계: " + nx.t : "멈춰 있습니다.";
@@ -1035,6 +1055,7 @@ function bindLesson(root) {
   const open = lessonOpen(); if (!open) return;
   const key = open[0].id + "/" + open[1].id, det = S.details[key];
   $("#backLesson").onclick = () => { S.lessonView = ""; store.set("lessonView", ""); $("#scroll").scrollTop = 0; paint(); };
+  root.querySelectorAll("[data-phasepick]").forEach((b) => b.onclick = () => { S.phasePick ||= {}; S.phasePick[key] = S.phasePick[key] === b.dataset.phasepick ? "" : b.dataset.phasepick; paint(); });
   root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { S.tabPick[key] = b.dataset.tab; paint(); });
   root.querySelectorAll("[data-shotgo]").forEach((b) => b.onclick = () => { const n = shotsOf(det).length || 1; S.shot[key] = Math.max(0, Math.min(n - 1, (S.shot[key] || 0) + Number(b.dataset.shotgo))); paint(); });
   const sh = root.querySelector("[data-shot]"); if (sh && live()) loadShot(sh.dataset.shot);

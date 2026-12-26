@@ -183,6 +183,54 @@ td.wrap { white-space: normal; min-width: 240px; }
 .panel2 { padding: 14px 16px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
 .panel2 .files { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13.5px; }
 .panel2 details > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+/* lesson screen: steps across the top, the result large on the left, what to do on the right */
+.steps5 { display: flex; gap: 6px; margin: 4px 0 10px; }
+.steps5 .st { flex: 1; min-width: 0; border-top: 4px solid var(--todo); padding: 6px 2px 0; font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; }
+.steps5 .st b { font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.steps5 .st small { font-size: 12px; white-space: nowrap; }
+.steps5 .st.passed { border-color: var(--ok); } .steps5 .st.waiting { border-color: var(--wait); } .steps5 .st.failed { border-color: var(--bad); }
+.steps5 .st.stale { border-color: var(--stale); } .steps5 .st.running { border-color: var(--run); }
+.steps5 .st.skipped b { color: var(--muted); font-weight: 400; }
+.nowline { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; font-size: 14px; }
+.nowline .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--todo); flex: none; }
+.nowline.busy .dot { background: var(--run); animation: wpulse 1.2s infinite; }
+.nowline.ask .dot { background: var(--wait); }
+.nowline #nowLine { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .nowline.busy .dot { animation: none; } }
+.lgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.stage2 { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { border: 0; background: none; padding: 5px 12px; border-radius: 6px; font-size: 13.5px; font-weight: 500; color: var(--muted); }
+.tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--ink); font-weight: 600; }
+.shot { aspect-ratio: 16 / 9; background: #0d1117; color: #c5cedb; border-radius: 8px; display: grid; place-items: center; overflow: hidden; text-align: center; }
+.shot img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.shot p { margin: 0; padding: 0 24px; max-width: 46ch; font-size: 14px; }
+.shot .inner { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.shotnav { font-size: 13.5px; }
+.hint { margin: 0; color: var(--muted); font-size: 12.5px; }
+pre.doc { margin: 0; padding: 14px 16px; background: var(--bg); border-radius: 8px; font-family: var(--font-body); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 62vh; overflow-y: auto; }
+.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sidecard { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
+.sidecard h3 { font-size: 13px; font-weight: 600; color: var(--muted); }
+.sidecard > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); }
+.sidecard ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.sidecard li { display: flex; gap: 8px; align-items: baseline; }
+.sidecard li .cell { flex: none; width: 10px; height: 10px; min-width: 10px; border-radius: 50%; align-self: center; }
+.sidecard li span { flex: 1; min-width: 0; }
+.sidecard li small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.sidecard li.dec { display: block; } .sidecard li.dec small { white-space: normal; display: block; }
+.sidecard .files { display: flex; gap: 6px 12px; flex-wrap: wrap; }
+.sidecard .files a { color: var(--accent); }
+.side .rlist { background: var(--panel); border-radius: 10px; font-size: 13.5px; }
+.askslot { display: flex; flex-direction: column; gap: 10px; }
+.askslot:empty { display: none; }
+.askslot .wcard { background: color-mix(in srgb, var(--wait) 10%, var(--panel)); border-color: color-mix(in srgb, var(--wait) 45%, var(--line)); color: var(--ink); max-width: none; }
+.askslot .wcard .opt { border-color: var(--line); }
+.askslot .wcard .opt[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.askslot .wcard input[type="text"] { background: var(--bg); border-color: var(--line); }
+.askslot .wcard .go { background: var(--accent); color: var(--accent-ink); }
+.askslot .wcard .no { border-color: var(--line); }
+@media (max-width: 980px) { .lgrid { grid-template-columns: 1fr; } }
 .rlist { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .rlist h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .rlist h4 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -360,6 +408,7 @@ const S = {
 };
 const data = () => S.state || SAMPLE;
 const live = () => S.mode === "live" && S.port > 0;
+S.lessonView = store.get("lessonView", ""); S.tabPick = {}; S.shot = {}; S.media = {}; S.docs = {}; S.chatOpen = false;
 
 // ---------- desktop bridge ----------
 const OUT = String.raw`const out=(x)=>process.stdout.write(JSON.stringify(x).replace(/[\u0080-￿]/g,(c)=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0")));`;
@@ -571,13 +620,14 @@ async function runCommand(cmd, after) {
 // ---------- work panel: Claude Code without a terminal ----------
 // Claude Code runs headless and prints one JSON event per line; questions and permission requests arrive as
 // control_request lines and are answered on stdin. Event shapes recorded with Claude Code 2.1.355 (2026-12-23).
-const W = { proc: null, buf: "", busy: false, cmd: "", last: "", raw: "", waiting: 0, after: null };
+const W = { proc: null, buf: "", busy: false, cmd: "", last: "", raw: "", waiting: 0, after: null, cards: [], nowText: "" };
 const WORK_ARGS = "-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --permission-mode acceptEdits";
 function workOpen() {
   $("#drawer").hidden = false; $("#drawer").classList.add("ui");
   $("#term").hidden = true; $("#termtext").hidden = true; $("#termAsk").hidden = true; $("#work").hidden = false;
   $("#workRawBtn").hidden = false; $("#workTermBtn").hidden = false;
   setQuiet(true);
+  if (lessonOpen() && !S.chatOpen) { $("#drawer").hidden = true; S.autoHid = true; }
 }
 // quiet: only the line saying what is happening now, cards that need an answer, and the closing summary are shown
 function setQuiet(q) { $("#work").classList.toggle("quiet", q); $("#drawer").classList.toggle("quiet", q); $("#workRawBtn").textContent = q ? "자세히 보기" : "간단히 보기"; if (!q) { const l = $("#workLog"); l.scrollTop = l.scrollHeight; } }
@@ -586,7 +636,19 @@ function workAdd(kind, text) {
   const log = $("#workLog"), el = document.createElement("div");
   el.className = "wmsg " + kind; el.textContent = text; log.appendChild(el); log.scrollTop = log.scrollHeight; return el;
 }
-function workNow(text, busy) { W.busy = !!busy; $("#workNow").classList.toggle("busy", !!busy); $("#workNowText").textContent = text; }
+function workNow(text, busy) {
+  const flip = W.busy !== !!busy; W.busy = !!busy; W.nowText = text;
+  $("#workNow").classList.toggle("busy", !!busy); $("#workNowText").textContent = text;
+  if (!lessonOpen()) return;
+  if (flip) return paint();
+  const n = $("#nowLine"); if (n) n.textContent = text;
+}
+// cards that wait for an answer sit in the lesson screen when one is open, otherwise in the work panel's log
+function placeCards() {
+  const slot = $("#askSlot"), log = $("#workLog");
+  for (const card of W.cards) { const to = !card.classList.contains("done") && slot ? slot : log; if (card.parentNode !== to) to.appendChild(card); }
+  W.cards = W.cards.filter((c) => !c.classList.contains("done"));
+}
 function workRaw(line) { W.raw = (W.raw + line + "\n").slice(-300000); const r = $("#workRaw"); if (!r.hidden) { r.textContent = W.raw; r.scrollTop = r.scrollHeight; } }
 const relWs = (x) => { const a = String(x || "").replace(/\\/g, "/"), w = String(S.wsAbs || "").replace(/\\/g, "/"); return a.toLowerCase().startsWith(w.toLowerCase() + "/") ? a.slice(w.length + 1) : a; };
 // what Claude is doing now, in Claude's own words where it gave them (no fixed word list here)
@@ -597,10 +659,10 @@ function toolLine(name, input) {
 }
 function workSend(obj) { workRaw("> " + JSON.stringify(obj)); return W.proc ? W.proc.stdin.write(JSON.stringify(obj) + "\n").catch((e) => workAdd("err", "보내지 못했습니다: " + e.message)) : null; }
 function workSay(text) { W.last = text; workAdd("me", text); workNow("Claude가 읽는 중", true); workSend({ type: "user", message: { role: "user", content: text } }); }
-function workAnswer(id, response) { workSend({ type: "control_response", response: { subtype: "success", request_id: id, response } }); W.waiting = Math.max(0, W.waiting - 1); workNow("이어서 진행하는 중", true); }
+function workAnswer(id, response) { workSend({ type: "control_response", response: { subtype: "success", request_id: id, response } }); W.waiting = Math.max(0, W.waiting - 1); placeCards(); workNow("이어서 진행하는 중", true); }
 function workWait(card, text) {
-  W.waiting++; $("#workLog").appendChild(card); $("#workLog").scrollTop = $("#workLog").scrollHeight;
-  workNow(text, false); notify("hyperlesson: " + text);
+  W.waiting++; W.cards.push(card); placeCards(); $("#workLog").scrollTop = $("#workLog").scrollHeight;
+  workNow(text, false); if (lessonOpen()) paint(); notify("hyperlesson: " + text);
 }
 function questionCard(id, input) {
   const card = document.createElement("div"); card.className = "wcard";
@@ -752,7 +814,7 @@ function startPty(line) {
   p.onError((e) => { if (S.pty === p) { S.pty = null; $("#termStop").hidden = true; } S.term.write("\r\n[터미널을 열지 못했습니다: " + e.message + "]\r\n"); });
   S.term.focus();
 }
-$("#termHide").onclick = () => ($("#drawer").hidden = true);
+$("#termHide").onclick = () => { $("#drawer").hidden = true; S.chatOpen = false; S.autoHid = false; };
 $("#termStop").onclick = async () => { if (W.proc) { await W.proc.kill().catch(() => {}); } if (S.pty) { await S.pty.kill().catch(() => {}); } };
 
 // ---------- views ----------
@@ -820,7 +882,7 @@ const pbar = (done, total) => `<span class="pbar" role="img" aria-label="${done}
 
 function foldersHTML() {
   const D = data(), all = D.courses.flatMap((c) => c.lessons);
-  let h = `<div class="head"><div><h1>시리즈</h1><p>강의를 시리즈 폴더로 묶어 관리합니다. 폴더를 누르면 그 안의 강이 보입니다.</p></div>
+  let h = `<div class="head"><div><h1>시리즈</h1><p>강의를 시리즈 폴더로 묶어 관리합니다. 폴더를 누르면 그 안의 강이 보이고, 강을 누르면 만든 화면과 할 일이 한 화면에 나옵니다.</p></div>
     <div class="tally"><span><b>${D.courses.length}</b>시리즈</span><span><b>${all.length}</b>강</span><span><b>${all.filter(lessonDone).length}</b>완성</span></div></div><div class="folders">`;
   for (const c of D.courses) {
     const done = c.lessons.filter(lessonDone).length;
@@ -838,7 +900,7 @@ function reviewListHTML(c, l, x) {
   let h = `<div class="rlist"><h3>검수할 것${st.awaitingFinal ? "" : " (승인됨)"}</h3>${list.summary ? `<p style="margin:0">${esc(list.summary)}</p>` : ""}`;
   if (!(list.items || []).length) h += `<p style="margin:0;color:var(--muted)">따로 확인할 항목이 없습니다.</p>`;
   for (const [g, items] of Object.entries(groups)) h += `<h4>${esc(g)}</h4><ul>${items.map((it) => `<li class="${it.must ? "must" : ""}">${it.slide ? `슬라이드 ${esc(it.slide)}: ` : ""}${esc(it.text)}</li>`).join("")}</ul>`;
-  if (st.awaitingFinal) h += `<p style="margin:6px 0 0;color:var(--muted);font-size:13px">사람 검수는 아직 하지 않았습니다. 아래 슬라이드쇼를 보고 승인하면 영상을 렌더하고 납품 묶음을 만듭니다. 렌더는 몇 분 이상 걸립니다.</p>
+  if (st.awaitingFinal) h += `<p style="margin:6px 0 0;color:var(--muted);font-size:13px">사람 검수는 아직 하지 않았습니다. 화면을 넘겨 보고 승인하면 영상을 렌더하고 납품 묶음을 만듭니다. 렌더는 몇 분 이상 걸립니다.</p>
     <div class="row"><button class="btn primary" data-approve="${esc(key)}">이대로 승인하고 렌더</button></div>
     <textarea data-fixtext="${esc(key)}" placeholder="고칠 것이 있으면 적어 주세요. 예: 3번 슬라이드 설명이 너무 어렵다, 마지막 퀴즈 2번 보기 바꾸기" aria-label="고칠 것">${esc(S.fixText?.[key] || "")}</textarea>
     <div class="row"><button class="btn" data-fix="${esc(key)}">고쳐서 다시 만들기</button></div>`;
@@ -877,7 +939,116 @@ function seriesHTML(c) {
   }
   return h + `</article>`;
 }
+// ---------- lesson screen: the result in the middle, what to do on the right ----------
+function lessonOpen() {
+  if (view() !== "projects" || !S.lessonView || !S.series) return null;
+  const [ci, li] = S.lessonView.split("/"); if (ci !== S.series) return null;
+  const c = data().courses.find((x) => x.id === ci), l = c?.lessons.find((x) => x.id === li);
+  return l ? [c, l] : null;
+}
+function phaseState(l, ph) {
+  const st = Object.fromEntries(l.stages.map((s) => [s.id, s.status]));
+  const list = data().stages.filter((s) => s.phase === ph.id && st[s.id]).map((s) => st[s.id]);
+  if (!list.length || list.every((x) => x === "skipped")) return "skipped";
+  if (list.every((x) => x === "passed" || x === "skipped")) return "passed";
+  for (const k of ["failed", "waiting", "running", "stale"]) if (list.includes(k)) return k;
+  return "todo";
+}
+// review photos of single moments come first; the contact sheets are only a fallback
+const shotsOf = (det) => { const all = det?.shots || [], one = all.filter((p) => /\/frame-[^/]*$/.test(p)); return one.length ? one : all; };
+function lessonTabs(det) {
+  const has = (k) => (det?.files?.[k] || []).some((f) => f.exists), tabs = [];
+  if (shotsOf(det).length) tabs.push(["slides", "화면"]);
+  if (has("outline")) tabs.push(["outline", "개요"]);
+  if (has("quiz")) tabs.push(["quiz", "퀴즈"]);
+  if ((det?.files?.render || []).some((f) => f.exists)) tabs.push(["video", "영상"]);
+  return tabs;
+}
+function previewHTML(l, det, key) {
+  const empty = (t) => `<div class="stage2"><div class="shot"><p>${esc(t)}</p></div></div>`;
+  if (!live()) return empty("설치한 앱에서 작업 폴더에 연결하면 만든 결과물이 여기에 보입니다.");
+  const tabs = lessonTabs(det);
+  if (!tabs.length) return empty(det ? "아직 볼 결과물이 없습니다. 만들기를 시작하면 개요부터 여기에 나옵니다." : "불러오는 중입니다.");
+  let tab = S.tabPick[key];
+  if (!tabs.some((t) => t[0] === tab)) tab = det.state?.delivered && tabs.some((t) => t[0] === "video") ? "video" : tabs[0][0];
+  const file = (k) => (det.files[k] || []).find((f) => f.exists);
+  let h = `<div class="stage2"><div class="tabs" role="tablist">` + tabs.map(([id, t]) => `<button role="tab" aria-selected="${id === tab}" data-tab="${id}">${t}</button>`).join("") + `</div>`;
+  if (tab === "slides") {
+    const shots = shotsOf(det), n = shots.length, i = Math.max(0, Math.min(S.shot[key] || 0, n - 1)), path = shots[i], hit = S.media[path], deck = file("deck");
+    const at = /at-([\d.]+)s/.exec(path), when = at ? `${Math.floor(at[1] / 60)}분 ${Math.round(at[1] % 60)}초 지점` : "";
+    h += `<div class="shot" data-shot="${esc(path)}">${hit?.url ? `<img alt="검수 사진 ${i + 1}" src="${hit.url}">` : `<p>${esc(hit?.err ? "사진을 읽지 못했습니다: " + hit.err : "사진을 불러오는 중입니다.")}</p>`}</div>
+      <div class="row shotnav"><button class="btn" data-shotgo="-1"${i ? "" : " disabled"}>이전</button><span class="mono">${i + 1} / ${n}</span><button class="btn" data-shotgo="1"${i < n - 1 ? "" : " disabled"}>다음</button><span style="color:var(--muted)">${when}</span><span style="flex:1"></span>${deck ? `<a class="btn" href="${fileHref(deck.path)}" target="_blank" rel="noopener" style="text-decoration:none">움직이는 슬라이드쇼 열기</a>` : ""}</div>
+      <p class="hint">영상의 주요 시점을 찍은 검수 사진입니다. 움직임과 음성은 슬라이드쇼를 열어 확인합니다.</p>`;
+  } else if (tab === "video") {
+    const v = file("render");
+    h += `<div class="shot"><div class="inner"><p>영상 파일이 만들어졌습니다.</p><button class="btn primary" data-openfile="${esc(v.path)}">영상 열기</button></div></div>`;
+  } else {
+    const f = file(tab), text = S.docs[f.path];
+    h += `<pre class="doc" data-doc="${esc(f.path)}">${text === undefined ? "불러오는 중입니다." : esc(text)}</pre>`;
+  }
+  return h + `</div>`;
+}
+async function loadShot(path) {
+  const hit = S.media[path];
+  try {
+    const abs = wsPath(path), m = S.desktop.fs.stat ? (await S.desktop.fs.stat(abs)).mtimeMs : 0;
+    if (hit && hit.url && hit.m === m) return;
+    const b64 = await S.desktop.fs.readFile(abs, "base64");
+    S.media[path] = { m, url: `data:image/${/\.jpe?g$/i.test(path) ? "jpeg" : /\.webp$/i.test(path) ? "webp" : "png"};base64,${b64}` };
+  } catch (e) { if (hit?.err) return; S.media[path] = { m: -1, url: "", err: e.message || String(e) }; }
+  if (lessonOpen()) paint();
+}
+async function loadDoc(path) {
+  const text = await S.desktop.fs.readFile(wsPath(path), "utf8").catch((e) => "파일을 읽지 못했습니다: " + e.message);
+  if (S.docs[path] === text) return;
+  S.docs[path] = text; if (lessonOpen()) paint();
+}
+function lessonHTML(c, l) {
+  const D = data(), key = c.id + "/" + l.id, det = S.details[key], x = S.extra[c.id]?.[l.id] || {}, st = x.state || {};
+  const [cls, label] = lessonLabel(c, l), auto = (S.info[c.id] || {}).mode === "auto";
+  const working = !!W.proc && (W.busy || W.waiting > 0);
+  const nextPhase = l.next ? D.stages.find((s) => s.id === l.next.stage)?.phase : "";
+  let h = `<div class="head"><div><button class="btn" id="backLesson">${esc(c.title)} 시리즈로</button><h1 style="margin-top:12px">${esc(l.title || l.id)}</h1><p style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="chip mono">${esc(l.id)}</span><span class="chip">${auto ? "자동" : "수동"}</span><span class="pill ${cls}">${esc(label)}</span></p></div></div>
+    <div class="steps5">` + D.phases.map((ph, i) => {
+      let s = phaseState(l, ph); if (s === "todo" && working && W.busy && ph.id === nextPhase) s = "running";
+      return `<div class="st ${s}"><b>${i + 1}. ${esc(ph.t)}</b><small>${esc(STATUS[s] || s)}</small></div>`;
+    }).join("") + `</div>`;
+  const nx = l.next ? D.stages.find((s) => s.id === l.next.stage) : null;
+  const idle = cls === "passed" ? "완성했습니다. 결과물은 오른쪽에서 엽니다." : st.blocked ? "막힌 곳이 있어 멈췄습니다." : st.awaitingFinal ? "검수할 것을 확인해 주세요. 승인하면 영상을 렌더합니다."
+    : l.done === 0 ? "아직 시작하지 않았습니다." : nx ? "멈춰 있습니다. 다음 단계: " + nx.t : "멈춰 있습니다.";
+  h += `<div class="nowline${working ? (W.busy ? " busy" : " ask") : ""}"><span class="dot"></span><span id="nowLine">${esc(working ? W.nowText : idle)}</span>${W.proc ? `<button class="btn" id="nowStop">작업 끝내기</button>` : ""}${st.awaitingFinal && !working ? `<button class="btn primary" data-approve="${esc(key)}">이대로 승인하고 렌더</button>` : ""}<button class="btn" id="chatOpen">Claude에게 말하기</button></div>
+    <div class="lgrid">${previewHTML(l, det, key)}<div class="side"><div class="askslot" id="askSlot"></div>`;
+  if (st.blocked) h += `<div class="banner" style="margin:0"><b>막힌 곳이 있습니다.</b><span>${esc(st.blocked)}</span></div>`;
+  h += reviewListHTML(c, l, x);
+  if (cls !== "passed" && !st.awaitingFinal && !working) h += `<div class="sidecard"><button class="btn primary" data-make="${esc(key)}">${l.done ? "이어서 만들기" : "이 강 만들기"}</button><p class="hint">${auto ? "묻지 않고 끝까지 만든 뒤, 렌더 전에 검수할 것을 보여 줍니다." : "확인이 필요한 곳마다 멈추고 여기에 물어봅니다."}</p></div>`;
+  const stat = Object.fromEntries(l.stages.map((s) => [s.id, s.status]));
+  h += `<div class="sidecard"><h3>단계 ${l.done}/${l.stages.length}</h3><ul>` + D.stages.filter((s) => stat[s.id]).map((s) => `<li><i class="cell ${esc(stat[s.id])}"></i><span>${esc(s.t)}</span><small>${esc(STATUS[stat[s.id]] || stat[s.id])}</small></li>`).join("") + `</ul></div>`;
+  const dec = Array.isArray(st.autoDecisions) ? st.autoDecisions : [];
+  if (dec.length) h += `<details class="sidecard"${S.decOpen ? " open" : ""} data-dec="1"><summary>AI가 대신 정한 것 (${dec.length})</summary><ul>` + dec.map((d) => `<li class="dec"><b>${esc(d.step || "")}</b>: ${esc(d.chose || "")}<small>${esc(d.why || "")}</small></li>`).join("") + `</ul></details>`;
+  const seen = new Set(), links = [];
+  for (const list of Object.values(det?.files || {})) for (const f of list) if (f.exists && !seen.has(f.path) && !/state\.json$/.test(f.path)) { seen.add(f.path); links.push(`<a href="${fileHref(f.path)}" target="_blank" rel="noopener">${esc(f.label)}</a>`); }
+  if (links.length || det?.dir) h += `<div class="sidecard"><h3>결과물</h3><div class="files">${links.join("")}</div>${det?.dir && live() ? `<div class="row"><button class="btn" data-folder="${esc(det.dir)}">폴더 열기</button></div>` : ""}</div>`;
+  h += `</div></div><details${S.stagesOpen ? " open" : ""} data-stages="1" style="margin-top:14px"><summary style="cursor:pointer;color:var(--muted);font-size:13px">단계를 하나씩 직접 실행하기</summary><article class="course" style="margin-top:8px">${detailHTML(c, l)}</article></details>`;
+  return h;
+}
+function bindLesson(root) {
+  const open = lessonOpen(); if (!open) return;
+  const key = open[0].id + "/" + open[1].id, det = S.details[key];
+  $("#backLesson").onclick = () => { S.lessonView = ""; store.set("lessonView", ""); $("#scroll").scrollTop = 0; paint(); };
+  root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { S.tabPick[key] = b.dataset.tab; paint(); });
+  root.querySelectorAll("[data-shotgo]").forEach((b) => b.onclick = () => { const n = shotsOf(det).length || 1; S.shot[key] = Math.max(0, Math.min(n - 1, (S.shot[key] || 0) + Number(b.dataset.shotgo))); paint(); });
+  const sh = root.querySelector("[data-shot]"); if (sh && live()) loadShot(sh.dataset.shot);
+  const doc = root.querySelector("[data-doc]"); if (doc && live()) loadDoc(doc.dataset.doc);
+  root.querySelectorAll("[data-openfile]").forEach((b) => b.onclick = () => S.desktop.shell.openPath(wsPath(b.dataset.openfile)).catch((e) => toast("열지 못했습니다: " + e.message)));
+  const stop = $("#nowStop"); if (stop) stop.onclick = () => $("#termStop").click();
+  $("#chatOpen").onclick = () => {
+    if (!(S.wsOk && S.claude)) return toast("작업 폴더에 연결된 뒤에 쓸 수 있습니다.");
+    S.chatOpen = true; workOpen(); setQuiet(false); $("#drawer").hidden = false; $("#workInput").focus();
+  };
+  root.querySelectorAll("details[data-dec]").forEach((d) => d.ontoggle = () => { S.decOpen = d.open; });
+}
 function projectsHTML() {
+  const open = lessonOpen(); if (open) return lessonHTML(open[0], open[1]);
   const c = S.series ? data().courses.find((x) => x.id === S.series) : null;
   return c ? seriesHTML(c) : foldersHTML();
 }
@@ -976,7 +1147,7 @@ function bindSeries(root) {
   const course = () => data().courses.find((x) => x.id === S.series);
   root.querySelectorAll("[data-series]").forEach((b) => b.onclick = () => { S.series = b.dataset.series; store.set("series", S.series); S.seriesRaw = ""; $("#scroll").scrollTop = 0; paint(); loadSeries(S.series); });
   root.querySelectorAll("[data-newseries]").forEach((b) => b.onclick = () => (location.hash = "#new-lesson"));
-  const back = $("#backSeries"); if (back) back.onclick = () => { S.series = ""; store.set("series", ""); paint(); };
+  const back = $("#backSeries"); if (back) back.onclick = () => { S.series = ""; store.set("series", ""); S.lessonView = ""; store.set("lessonView", ""); paint(); };
   const all = $("#makeAll"); if (all) all.onclick = () => runCommand("/hyperlesson-run " + S.series);
   const mt = $("#modeToggle"); if (mt) mt.onclick = async () => {
     const rel = `courses/${S.series}/course.json`, info = await readJSONFile(rel);
@@ -1101,11 +1272,17 @@ function paint() {
   $("#view").innerHTML = v === "projects" ? projectsHTML() : v === "new-lesson" ? newHTML() : v === "usage" ? usageHTML() : statusHTML();
   sc.scrollTop = top;
   bind(v);
+  placeCards();
+  // in the lesson screen the page itself says what is happening, so the work panel stays folded until the person opens it
+  if (W.proc && !$("#work").hidden) {
+    if (lessonOpen()) { if (!S.chatOpen && !$("#drawer").hidden) { $("#drawer").hidden = true; S.autoHid = true; } }
+    else if (S.autoHid) { $("#drawer").hidden = false; S.autoHid = false; }
+  }
 }
 function bind(v) {
   const root = $("#view");
   if (v === "projects") {
-    root.querySelectorAll(".lesson").forEach((b) => b.onclick = () => { const k = b.dataset.key; S.open = S.open === k ? "" : k; store.set("open", S.open); if (S.open) loadDetail(S.open); paint(); });
+    root.querySelectorAll(".lesson").forEach((b) => b.onclick = () => { const k = b.dataset.key; S.open = k; store.set("open", k); S.lessonView = k; store.set("lessonView", k); $("#scroll").scrollTop = 0; loadDetail(k); paint(); });
     root.querySelectorAll("[data-cmd]").forEach((b) => b.onclick = () => {
       if (b.dataset.phase !== "deliver") return runCommand(b.dataset.cmd);
       const slot = b.closest(".detail").querySelector('[id^="renderAsk-"]');
@@ -1113,7 +1290,7 @@ function bind(v) {
       $("#goDeliver").onclick = () => { slot.innerHTML = ""; runCommand(b.dataset.cmd); };
       $("#noDeliver").onclick = () => (slot.innerHTML = "");
     });
-    bindSeries(root);
+    bindSeries(root); bindLesson(root);
     root.querySelectorAll("[data-folder]").forEach((b) => b.onclick = () => S.desktop.shell.openPath(joinPath(S.wsAbs, ...b.dataset.folder.split("/"))).catch((e) => toast("폴더를 열지 못했습니다: " + e.message)));
   }
   if (v === "new-lesson") {

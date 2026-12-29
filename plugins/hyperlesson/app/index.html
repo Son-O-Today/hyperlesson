@@ -359,7 +359,7 @@ function toast(msg, ms = 4500) { const t = $("#toast"); t.textContent = msg; t.h
 
 const STATUS = { passed: "완료", todo: "대기", stale: "다시 필요", waiting: "확인 필요", running: "진행 중", failed: "실패", skipped: "건너뜀" };
 // keep in step with the plugin version when the app changes
-const APP_VERSION = "0.14.0", ENGINE_NEEDS = "0.12.0";
+const APP_VERSION = "0.14.1", ENGINE_NEEDS = "0.12.0";
 const verLess = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
 const WHO = { claude: "Claude", person: "사람", tool: "스크립트", hf: "HyperFrames" };
 
@@ -461,6 +461,31 @@ async function findPlugin() {
   const m = /hyperlesson@hyperlesson\s+Version:\s*(\d+)\.(\d+)\.(\d+)/.exec((r && r.stdout) || "");
   S.pluginVer = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
+// Reopening the app brings a new app, but not a new plugin: Claude Code refreshes a marketplace it did not ship only when told to,
+// so "update" keeps answering "already the latest" from its old copy. The app does both steps itself when its own version is ahead.
+async function syncPlugin() {
+  if (!S.claude || !S.pluginOk || !S.pluginVer || S.syncTried || liveJobs().length) return;
+  const was = S.pluginVer.join(".");
+  if (!verLess(was, APP_VERSION)) return;
+  S.syncTried = true; toast(`hyperlesson 플러그인을 ${was} 에서 새 버전으로 올리는 중입니다.`, 60000);
+  await claudeExec("plugin marketplace update hyperlesson", 180000);
+  await claudeExec("plugin update hyperlesson@hyperlesson", 180000);
+  await findPlugin();
+  const now = S.pluginVer ? S.pluginVer.join(".") : was;
+  toast(verLess(was, now) ? `플러그인을 ${was} 에서 ${now} 로 올렸습니다.` : `플러그인을 올리지 못했습니다 (${was}). 연결 상태 화면의 "플러그인과 엔진 업데이트"를 눌러 주세요.`, 9000);
+}
+// the workspace keeps its own copy of the engine; bring it to the plugin's version (lesson files are not touched)
+async function syncEngine() {
+  if (!S.pluginVer || S.engineTried || liveJobs().length) return;
+  const pv = S.pluginVer.join("."), ev = (await S.desktop.fs.readFile(joinPath(S.wsAbs, "engine", ".plugin-version"), "utf8").catch(() => "")).trim();
+  if (!ev || !verLess(ev, pv)) return;
+  const setup = joinPath(S.home, ".claude", "plugins", "cache", "hyperlesson", "hyperlesson", pv, "engine", "setup.mjs");
+  if (!(await S.desktop.fs.exists(setup).catch(() => false))) return;
+  S.engineTried = true; toast(`작업 폴더의 엔진을 ${ev} 에서 ${pv} 로 올리는 중입니다. 몇 분 걸릴 수 있습니다.`, 120000);
+  const r = await S.desktop.childProcess.exec(nodeCmd(`"${setup}" "${S.wsAbs}"`), { cwd: S.wsAbs, timeout: 900000 }).catch(() => null);
+  const after = (await S.desktop.fs.readFile(joinPath(S.wsAbs, "engine", ".plugin-version"), "utf8").catch(() => "")).trim();
+  toast(after === pv ? `엔진을 ${pv} 로 올렸습니다.` : `엔진을 올리지 못했습니다. 연결 상태 화면의 "플러그인과 엔진 업데이트"를 눌러 주세요.`, 9000);
+}
 const claudeLine = (rest) => `${S.claude || "claude"} ${rest}`;
 const claudeExec = (rest, timeout) => S.desktop.childProcess.exec(S.platform === "win32" ? `${S.claude.replace(/^& /, "")} ${rest}` : `${MAC_PATH} ${S.claude} ${rest}`, { timeout }).catch(() => null);
 // true: signed in, false: not signed in, null: could not tell (then nothing is blocked)
@@ -521,7 +546,7 @@ async function connect() {
     const expand = (p) => { let a = p.startsWith("~") ? S.home + p.slice(1) : p; return S.platform === "win32" ? a.replace(/\//g, "\\") : a; };
     const isWs = async (a) => (await d.fs.exists(joinPath(a, "hyperlesson-workspace.json")).catch(() => false)) || (await d.fs.exists(joinPath(a, "engine", "dashboard.mjs")).catch(() => false));
     S.expand = expand;
-    await findClaude(); await findPlugin(); await findAuth();
+    await findClaude(); await findPlugin(); await findAuth(); await syncPlugin();
     let found = "";
     for (const c of [...new Set([S.ws, "~/hyperlessons", "~/Claude Code/Lesson setup", "~/lesson-work"])]) { if (c && (await isWs(expand(c)))) { found = c; break; } }
     if (!found && S.platform !== "win32") {
@@ -534,6 +559,7 @@ async function connect() {
     if (found !== S.ws) { S.ws = found; store.set("ws", found); }
     S.wsAbs = expand(found); S.wsOk = true;
     S.otherWs = found !== "~/hyperlessons" && (await isWs(expand("~/hyperlessons")));
+    await syncEngine().catch(() => {});
     if (!(await d.fs.exists(joinPath(S.wsAbs, "engine", "dashboard.mjs")))) {
       const ver = (await d.fs.readFile(joinPath(S.wsAbs, "engine", ".plugin-version"), "utf8").catch(() => "")).trim();
       S.engineOld = ver || "알 수 없음";

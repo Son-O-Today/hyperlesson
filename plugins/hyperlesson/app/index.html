@@ -261,6 +261,8 @@ pre.doc { margin: 0; padding: 14px 16px; background: var(--bg); border-radius: 8
 @keyframes wpulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { #workNow.busy .dot { animation: none; } }
 #workLog { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.wlog { display: flex; flex-direction: column; gap: 8px; }
+#jobPick { background: #1b2331; color: inherit; border: 1px solid #39445a; border-radius: 6px; padding: 2px 6px; font: inherit; font-size: 12.5px; max-width: 40ch; }
 .wmsg { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 84ch; }
 .wmsg.me { align-self: flex-end; background: #22304f; border-radius: 8px; padding: 5px 10px; }
 .wmsg.act { color: #8491a6; font-size: 12.5px; font-family: var(--font-mono); }
@@ -321,7 +323,7 @@ pre.doc { margin: 0; padding: 14px 16px; background: var(--bg); border-radius: 8
     </div>
     <div class="drawer" id="drawer" hidden>
       <header>
-        <b>작업 창</b><span id="termCmd"></span>
+        <b>작업 창</b><select id="jobPick" hidden aria-label="작업 고르기"></select><span id="termCmd"></span>
         <button id="workRawBtn" hidden>자세히 보기</button>
         <button id="workTermBtn" hidden>터미널로 실행</button>
         <button id="termStop" hidden>작업 끝내기</button>
@@ -357,7 +359,7 @@ function toast(msg, ms = 4500) { const t = $("#toast"); t.textContent = msg; t.h
 
 const STATUS = { passed: "완료", todo: "대기", stale: "다시 필요", waiting: "확인 필요", running: "진행 중", failed: "실패", skipped: "건너뜀" };
 // keep in step with the plugin version when the app changes
-const APP_VERSION = "0.13.3", ENGINE_NEEDS = "0.12.0";
+const APP_VERSION = "0.14.0", ENGINE_NEEDS = "0.12.0";
 const verLess = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
 const WHO = { claude: "Claude", person: "사람", tool: "스크립트", hf: "HyperFrames" };
 
@@ -609,56 +611,102 @@ function fitTerm() {
 function safeCommand(cmd) { return /^\/hyperlesson-[a-z]+( [^"'`$;&|<>\\\r\n]*)?$/.test(cmd); }
 const updateLine = () => [claudeLine("plugin marketplace update hyperlesson"), claudeLine("plugin update hyperlesson@hyperlesson"), claudeLine('"/hyperlesson-setup"')].join("; ");
 const pluginLine = () => [claudeLine("plugin marketplace add Son-O-Today/hyperlesson"), claudeLine("plugin install hyperlesson@hyperlesson")].join("; ");
-async function runCommand(cmd, after) {
+// true when the installed plugin is older than 0.<minor>.0; shows the way to update it
+function needPlugin(minor) {
+  if (!(S.pluginVer && S.pluginVer[0] === 0 && S.pluginVer[1] < minor)) return false;
+  $("#drawer").hidden = false; $("#termCmd").textContent = "플러그인 업데이트 필요";
+  const ask = $("#termAsk"); ask.hidden = false;
+  ask.innerHTML = `<span>설치된 hyperlesson 플러그인(${S.pluginVer.join(".")})이 이 앱보다 오래되어 이 기능을 쓸 수 없습니다. 업데이트한 뒤 다시 눌러 주세요.</span><button id="askUpd">플러그인과 엔진 업데이트</button>`;
+  $("#askUpd").onclick = () => { ask.hidden = true; S.pluginVer = null; runLine(updateLine(), "엔진 업데이트"); };
+  return true;
+}
+// key says whose work this is: "<series>/<lesson>" for one lesson, "@..." for work that belongs to no lesson
+async function runCommand(cmd, after, key, opt) {
   if (!safeCommand(cmd)) return toast("실행할 수 없는 명령입니다: " + cmd);
   // the series commands came with plugin 0.12.0; an older plugin would not know them
-  if (/^\/hyperlesson-(run|plan)\b/.test(cmd) && S.pluginVer && (S.pluginVer[0] === 0 && S.pluginVer[1] < 12)) {
-    $("#drawer").hidden = false; $("#termCmd").textContent = "플러그인 업데이트 필요";
-    const ask = $("#termAsk"); ask.hidden = false;
-    ask.innerHTML = `<span>설치된 hyperlesson 플러그인(${S.pluginVer.join(".")})이 이 앱보다 오래되어 이 기능을 쓸 수 없습니다. 업데이트한 뒤 다시 눌러 주세요.</span><button id="askUpd">플러그인과 엔진 업데이트</button>`;
-    $("#askUpd").onclick = () => { ask.hidden = true; S.pluginVer = null; runLine(updateLine(), "엔진 업데이트"); };
-    return;
-  }
-  W.after = after || null;
+  if (/^\/hyperlesson-(run|plan)\b/.test(cmd) && needPlugin(12)) return;
   if (!(S.wsOk && S.claude && S.desktop?.childProcess?.spawn)) return runLine(claudeLine(`"${cmd}"`), cmd);
   await findAuth();
-  if (S.authOk === false) return askLogin(() => runWork(cmd));
-  runWork(cmd);
+  if (S.authOk === false) return askLogin(() => runJob(key || "@main", cmd, after, opt));
+  runJob(key || "@main", cmd, after, opt);
+}
+// several lessons of one series at once: each gets its own Claude Code, at most S.par run together and the rest wait in line
+async function runMany(series, ids) {
+  if (!ids.length) return;
+  if (needPlugin(12)) return;
+  if (!(S.wsOk && S.claude && S.desktop?.childProcess?.spawn)) return toast("작업 폴더에 연결된 뒤에 쓸 수 있습니다. 연결 상태 화면을 확인해 주세요.");
+  await findAuth();
+  const go = () => { for (const id of ids) runJob(series + "/" + id, `/hyperlesson-run ${series} ${id}`, null, { show: false }); toast(ids.length > 1 ? `${ids.length}강을 만들기 시작했습니다. 한 번에 ${S.par}강씩 만듭니다.` : "만들기 시작했습니다."); paint(); };
+  if (S.authOk === false) return askLogin(go);
+  go();
 }
 
 // ---------- work panel: Claude Code without a terminal ----------
 // Claude Code runs headless and prints one JSON event per line; questions and permission requests arrive as
 // control_request lines and are answered on stdin. Event shapes recorded with Claude Code 2.1.355 (2026-12-23).
-const W = { proc: null, buf: "", busy: false, cmd: "", last: "", raw: "", waiting: 0, after: null, cards: [], nowText: "" };
+// Each lesson has its own job (its own Claude Code process and log), so lessons can be made side by side.
+const JOBS = new Map(), QUEUE = [];
+let W = null; // the job the work panel shows
+S.par = Math.max(1, Math.min(4, Number(store.get("par", 3)) || 3));
 const WORK_ARGS = "-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --permission-mode acceptEdits";
-function workOpen() {
+function job(key) {
+  let j = JOBS.get(key);
+  if (!j) { j = { key, proc: null, buf: "", busy: false, cmd: "", raw: "", waiting: 0, afters: [], cards: [], nowText: "", heavy: false, at: 0, log: document.createElement("div") }; j.log.className = "wlog"; JOBS.set(key, j); }
+  return j;
+}
+const jobLive = (j) => !!j && !!j.proc && (j.busy || j.waiting > 0);
+const queued = (key) => QUEUE.some((q) => q.key === key);
+const liveJobs = () => [...JOBS.values()].filter(jobLive);
+const canStart = (heavy) => { const a = liveJobs(); return a.length < S.par && !(heavy && a.some((j) => j.heavy)); };
+function jobTitle(key) {
+  if (key[0] === "@") return key === "@plan" ? "새 시리즈" : key.startsWith("@add") ? "강 추가" : "작업";
+  const [ci, li] = key.split("/"), l = data().courses.find((x) => x.id === ci)?.lessons.find((x) => x.id === li);
+  return l ? l.title || l.id : li;
+}
+const openKey = () => { const o = lessonOpen(); return o ? o[0].id + "/" + o[1].id : ""; };
+function drawJobs() {
+  const sel = $("#jobPick"), list = [...JOBS.values()].filter((j) => j.proc || j.log.childNodes.length);
+  sel.hidden = list.length < 2 || $("#work").hidden;
+  sel.innerHTML = list.map((j) => `<option value="${esc(j.key)}"${j === W ? " selected" : ""}>${esc(jobTitle(j.key))} (${jobLive(j) ? (j.busy ? "만드는 중" : "답 기다리는 중") : "멈춤"})</option>`).join("");
+}
+function showJob(j) {
+  W = j; $("#workLog").replaceChildren(j.log); $("#workLog").scrollTop = $("#workLog").scrollHeight;
+  $("#termCmd").textContent = j.cmd; $("#workNow").classList.toggle("busy", j.busy); $("#workNowText").textContent = j.nowText;
+  $("#termStop").hidden = !(j.proc || S.pty);
+  const r = $("#workRaw"); if (!r.hidden) r.textContent = j.raw;
+  drawJobs();
+}
+function workOpen(j) {
   $("#drawer").hidden = false; $("#drawer").classList.add("ui");
   $("#term").hidden = true; $("#termtext").hidden = true; $("#termAsk").hidden = true; $("#work").hidden = false;
   $("#workRawBtn").hidden = false; $("#workTermBtn").hidden = false;
-  setQuiet(true);
-  if (lessonOpen() && !S.chatOpen) { $("#drawer").hidden = true; S.autoHid = true; }
+  setQuiet(true); showJob(j);
+  if (openKey() === j.key && !S.chatOpen) { $("#drawer").hidden = true; S.autoHid = true; }
 }
 // quiet: only the line saying what is happening now, cards that need an answer, and the closing summary are shown
 function setQuiet(q) { $("#work").classList.toggle("quiet", q); $("#drawer").classList.toggle("quiet", q); $("#workRawBtn").textContent = q ? "자세히 보기" : "간단히 보기"; if (!q) { const l = $("#workLog"); l.scrollTop = l.scrollHeight; } }
-function workClose() { $("#drawer").classList.remove("ui", "quiet"); $("#work").hidden = true; $("#workRawBtn").hidden = true; $("#workTermBtn").hidden = true; }
-function workAdd(kind, text) {
-  const log = $("#workLog"), el = document.createElement("div");
-  el.className = "wmsg " + kind; el.textContent = text; log.appendChild(el); log.scrollTop = log.scrollHeight; return el;
+function workClose() { $("#drawer").classList.remove("ui", "quiet"); $("#work").hidden = true; $("#workRawBtn").hidden = true; $("#workTermBtn").hidden = true; $("#jobPick").hidden = true; }
+function workAdd(j, kind, text) {
+  const el = document.createElement("div");
+  el.className = "wmsg " + kind; el.textContent = text; j.log.appendChild(el);
+  if (j === W) { const log = $("#workLog"); log.scrollTop = log.scrollHeight; }
+  return el;
 }
-function workNow(text, busy) {
-  const flip = W.busy !== !!busy; W.busy = !!busy; W.nowText = text;
-  $("#workNow").classList.toggle("busy", !!busy); $("#workNowText").textContent = text;
-  if (!lessonOpen()) return;
-  if (flip) return paint();
-  const n = $("#nowLine"); if (n) n.textContent = text;
+function workNow(j, text, busy) {
+  const flip = j.busy !== !!busy; j.busy = !!busy; j.nowText = text;
+  if (j === W) { $("#workNow").classList.toggle("busy", !!busy); $("#workNowText").textContent = text; }
+  if (flip) { drawJobs(); pump(); if (view() === "projects") return paint(); }
+  if (openKey() === j.key) { const n = $("#nowLine"); if (n) n.textContent = text; }
 }
-// cards that wait for an answer sit in the lesson screen when one is open, otherwise in the work panel's log
+// cards that wait for an answer sit in their lesson's screen when it is open, otherwise in that job's log
 function placeCards() {
-  const slot = $("#askSlot"), log = $("#workLog");
-  for (const card of W.cards) { const to = !card.classList.contains("done") && slot ? slot : log; if (card.parentNode !== to) to.appendChild(card); }
-  W.cards = W.cards.filter((c) => !c.classList.contains("done"));
+  const slot = $("#askSlot"), ok = openKey();
+  for (const j of JOBS.values()) {
+    for (const card of j.cards) { const to = !card.classList.contains("done") && slot && j.key === ok ? slot : j.log; if (card.parentNode !== to) to.appendChild(card); }
+    j.cards = j.cards.filter((c) => !c.classList.contains("done"));
+  }
 }
-function workRaw(line) { W.raw = (W.raw + line + "\n").slice(-300000); const r = $("#workRaw"); if (!r.hidden) { r.textContent = W.raw; r.scrollTop = r.scrollHeight; } }
+function workRaw(j, line) { j.raw = (j.raw + line + "\n").slice(-300000); const r = $("#workRaw"); if (j === W && !r.hidden) { r.textContent = j.raw; r.scrollTop = r.scrollHeight; } }
 const relWs = (x) => { const a = String(x || "").replace(/\\/g, "/"), w = String(S.wsAbs || "").replace(/\\/g, "/"); return a.toLowerCase().startsWith(w.toLowerCase() + "/") ? a.slice(w.length + 1) : a; };
 // what Claude is doing now, in Claude's own words where it gave them (no fixed word list here)
 function toolLine(name, input) {
@@ -666,14 +714,18 @@ function toolLine(name, input) {
   const what = i.description || i.file_path || i.notebook_path || i.path || i.pattern || i.url || i.query || i.skill || i.command || "";
   return (name + (what ? ": " + relWs(what) : "")).replace(/\s+/g, " ").slice(0, 160);
 }
-function workSend(obj) { workRaw("> " + JSON.stringify(obj)); return W.proc ? W.proc.stdin.write(JSON.stringify(obj) + "\n").catch((e) => workAdd("err", "보내지 못했습니다: " + e.message)) : null; }
-function workSay(text) { W.last = text; workAdd("me", text); workNow("Claude가 읽는 중", true); workSend({ type: "user", message: { role: "user", content: text } }); }
-function workAnswer(id, response) { workSend({ type: "control_response", response: { subtype: "success", request_id: id, response } }); W.waiting = Math.max(0, W.waiting - 1); placeCards(); workNow("이어서 진행하는 중", true); }
-function workWait(card, text) {
-  W.waiting++; W.cards.push(card); placeCards(); $("#workLog").scrollTop = $("#workLog").scrollHeight;
-  workNow(text, false); if (lessonOpen()) paint(); notify("hyperlesson: " + text);
+function workSend(j, obj) { workRaw(j, "> " + JSON.stringify(obj)); return j.proc ? j.proc.stdin.write(JSON.stringify(obj) + "\n").catch((e) => workAdd(j, "err", "보내지 못했습니다: " + e.message)) : null; }
+// shown is what the person sees in the log; text is what Claude gets
+function workSay(j, text, shown) { j.at = Date.now(); workAdd(j, "me", shown || text); workNow(j, "Claude가 읽는 중", true); workSend(j, { type: "user", message: { role: "user", content: text } }); }
+function workAnswer(j, id, response) { workSend(j, { type: "control_response", response: { subtype: "success", request_id: id, response } }); j.waiting = Math.max(0, j.waiting - 1); placeCards(); workNow(j, "이어서 진행하는 중", true); }
+function workWait(j, card, text) {
+  j.waiting++; j.cards.push(card); placeCards(); if (j === W) $("#workLog").scrollTop = $("#workLog").scrollHeight;
+  workNow(j, text, false); if (view() === "projects") paint();
+  const seen = openKey() === j.key || (j === W && !$("#drawer").hidden && !$("#work").hidden);
+  if (!seen) toast(jobTitle(j.key) + ": " + text + ". 그 강을 열면 질문이 보입니다.", 7000);
+  notify("hyperlesson: " + jobTitle(j.key) + ", " + text);
 }
-function questionCard(id, input) {
+function questionCard(j, id, input) {
   const card = document.createElement("div"); card.className = "wcard";
   const picks = [];
   (input.questions || []).forEach((q, qi) => {
@@ -698,89 +750,124 @@ function questionCard(id, input) {
     (input.questions || []).forEach((q, qi) => { const a = picks[qi](); if (!a) missing = true; answers[q.question] = a; });
     if (missing) return toast("질문마다 하나를 고르거나 직접 적어 주세요.");
     card.classList.add("done"); card.querySelectorAll("button,input").forEach((x) => (x.disabled = true));
-    workAnswer(id, { behavior: "allow", updatedInput: { ...input, answers } });
+    workAnswer(j, id, { behavior: "allow", updatedInput: { ...input, answers } });
   };
   return card;
 }
-function permitCard(id, name, input, why) {
+function permitCard(j, id, name, input, why) {
   const card = document.createElement("div"); card.className = "wcard";
   const h = document.createElement("h4"); h.textContent = "허용할까요?"; card.appendChild(h);
   const d = document.createElement("p"); d.textContent = why + " " + toolLine(name, input); card.appendChild(d);
   const row = document.createElement("div"); row.className = "row2"; card.appendChild(row);
-  const done = (response) => { card.classList.add("done"); card.querySelectorAll("button").forEach((x) => (x.disabled = true)); workAnswer(id, response); };
+  const done = (response) => { card.classList.add("done"); card.querySelectorAll("button").forEach((x) => (x.disabled = true)); workAnswer(j, id, response); };
   const ok = document.createElement("button"); ok.type = "button"; ok.className = "go"; ok.textContent = "허용"; ok.onclick = () => done({ behavior: "allow", updatedInput: input }); row.appendChild(ok);
   const no = document.createElement("button"); no.type = "button"; no.className = "no"; no.textContent = "거부"; no.onclick = () => done({ behavior: "deny", message: "사용자가 거부했습니다." }); row.appendChild(no);
   return card;
 }
-function workEvent(e) {
+function workEvent(j, e) {
   if (e.type === "control_request") {
     const r = e.request || {};
     if (r.subtype !== "can_use_tool") return;
     const input = r.input || {};
-    if (r.tool_name === "AskUserQuestion") return workWait(questionCard(e.request_id, input), "답을 기다리는 중");
+    if (r.tool_name === "AskUserQuestion") return workWait(j, questionCard(j, e.request_id, input), "답을 기다리는 중");
     // File changes inside the workspace and commands are allowed without asking (the person's choice, 2026-12-23).
     // A file tool that would change a file outside the workspace still asks. Commands cannot be confined to a folder from here.
     const file = input.file_path || input.notebook_path || "";
     const abs = /^([a-zA-Z]:[\\/]|[\\/]|~)/.test(file);
     // reading a file changes nothing, so it does not ask (the person may give a material file from anywhere on the computer)
-    if (r.tool_name !== "Read" && file && abs && relWs(file) === String(file).replace(/\\/g, "/")) return workWait(permitCard(e.request_id, r.tool_name, input, "작업 폴더 밖의 파일입니다."), "승인을 기다리는 중");
-    return workAnswer(e.request_id, { behavior: "allow", updatedInput: input });
+    if (r.tool_name !== "Read" && file && abs && relWs(file) === String(file).replace(/\\/g, "/")) return workWait(j, permitCard(j, e.request_id, r.tool_name, input, "작업 폴더 밖의 파일입니다."), "승인을 기다리는 중");
+    return workAnswer(j, e.request_id, { behavior: "allow", updatedInput: input });
   }
-  if (e.type === "system" && e.subtype === "init") return workNow("시작했습니다", true);
+  if (e.type === "system" && e.subtype === "init") return workNow(j, "시작했습니다", true);
   if (e.type === "assistant") {
     for (const c of e.message?.content || []) {
-      if (c.type === "text" && c.text.trim()) workAdd("claude", c.text.trim());
-      else if (c.type === "tool_use" && c.name !== "AskUserQuestion") { const t = toolLine(c.name, c.input); workAdd("act", t); workNow(t, true); }
+      if (c.type === "text" && c.text.trim()) workAdd(j, "claude", c.text.trim());
+      else if (c.type === "tool_use" && c.name !== "AskUserQuestion") { const t = toolLine(c.name, c.input); workAdd(j, "act", t); workNow(j, t, true); }
     }
     return;
   }
   if (e.type === "result") {
-    if (e.is_error) workAdd("err", String(e.result || "오류로 멈췄습니다."));
-    else { const all = $("#workLog").querySelectorAll(".wmsg.claude"); if (all.length) all[all.length - 1].classList.add("sum"); }
-    workNow(e.is_error ? "오류로 멈췄습니다" : "끝났습니다. 위 화면에서 결과를 확인하세요.", false);
-    const after = W.after; W.after = null; if (after) Promise.resolve().then(() => after(e)).catch(() => {});
-    notify(e.is_error ? "hyperlesson: 오류로 멈췄습니다." : "hyperlesson: 단계가 끝났습니다.");
+    j.at = Date.now();
+    if (e.is_error) workAdd(j, "err", String(e.result || "오류로 멈췄습니다."));
+    else { const all = j.log.querySelectorAll(".wmsg.claude"); if (all.length) all[all.length - 1].classList.add("sum"); }
+    workNow(j, e.is_error ? "오류로 멈췄습니다" : "끝났습니다. 위 화면에서 결과를 확인하세요.", false);
+    const after = j.afters.shift(); if (after) Promise.resolve().then(() => after(e)).catch(() => {});
+    notify("hyperlesson: " + jobTitle(j.key) + (e.is_error ? ", 오류로 멈췄습니다." : ", 끝났습니다."));
     if (live()) refresh();
+    pump();
   }
 }
-function runWork(cmd) {
-  workOpen(); $("#termCmd").textContent = cmd;
-  if (W.proc) return workSay(cmd);
-  W.cmd = cmd; W.buf = ""; W.waiting = 0;
+// start waiting jobs while there is room; an idle Claude Code beyond the limit is closed, oldest first (its files keep the progress)
+let pumping = false;
+function pump() {
+  if (pumping) return; pumping = true;
+  try { pumpNow(); } finally { pumping = false; }
+}
+function pumpNow() {
+  for (let i = 0; i < QUEUE.length; i++) { const q = QUEUE[i]; if (!canStart(q.heavy)) continue; QUEUE.splice(i--, 1); startJob(job(q.key), q.cmd, q.after, q); }
+  const idle = [...JOBS.values()].filter((j) => j.proc && !jobLive(j) && j !== W).sort((a, b) => a.at - b.at);
+  let n = [...JOBS.values()].filter((j) => j.proc).length;
+  while (n > S.par + 1 && idle.length) { const j = idle.shift(), p = j.proc; j.proc = null; p.kill().catch(() => {}); n--; }
+}
+function unqueue(key) { for (let i = QUEUE.length - 1; i >= 0; i--) if (QUEUE[i].key === key) QUEUE.splice(i, 1); }
+async function stopJob(key) { unqueue(key); const j = JOBS.get(key); if (j?.proc) await j.proc.kill().catch(() => {}); if (view() === "projects") paint(); }
+// opt: show (false keeps the work panel as it is), heavy (a render; only one of these runs at a time), shown (log text when it differs from cmd)
+function runJob(key, cmd, after, opt = {}) {
+  const j = job(key);
+  if (opt.show !== false) { workOpen(j); $("#termCmd").textContent = opt.shown || cmd; }
+  if (j.proc && !jobLive(j) && !canStart(opt.heavy)) { const p = j.proc; j.proc = null; p.kill().catch(() => {}); }
+  if (j.proc) { j.heavy = j.heavy || !!opt.heavy; j.afters.push(after || null); return workSay(j, cmd, opt.shown); }
+  if (!canStart(opt.heavy)) {
+    unqueue(key); QUEUE.push({ key, cmd, after, heavy: !!opt.heavy, shown: opt.shown });
+    j.nowText = "차례를 기다리는 중"; if (j === W) $("#workNowText").textContent = j.nowText;
+    if (view() === "projects") paint();
+    return;
+  }
+  startJob(j, cmd, after, opt);
+}
+function startJob(j, cmd, after, opt = {}) {
+  j.cmd = opt.shown || cmd; j.buf = ""; j.waiting = 0; j.heavy = !!opt.heavy; j.afters = [after || null];
   const line = S.platform === "win32" ? `${S.claude.replace(/^& /, "")} ${WORK_ARGS}` : `${MAC_PATH} ${S.claude} ${WORK_ARGS}`;
   let p;
-  try { p = S.desktop.childProcess.spawn(line, [], { cwd: S.wsAbs, shell: true }); } catch (e) { workClose(); return runLine(claudeLine(`"${cmd}"`), cmd); }
-  W.proc = p; $("#termStop").hidden = false;
+  try { p = S.desktop.childProcess.spawn(line, [], { cwd: S.wsAbs, shell: true }); } catch (e) { if (j === W) workClose(); return runLine(claudeLine(`"${cmd}"`), cmd); }
+  j.proc = p; if (j === W) $("#termStop").hidden = false;
   p.stdout.on("data", (chunk) => {
-    W.buf += chunk; let i;
-    while ((i = W.buf.indexOf("\n")) >= 0) {
-      const one = W.buf.slice(0, i); W.buf = W.buf.slice(i + 1); if (!one.trim()) continue;
-      workRaw("< " + one);
+    j.buf += chunk; let i;
+    while ((i = j.buf.indexOf("\n")) >= 0) {
+      const one = j.buf.slice(0, i); j.buf = j.buf.slice(i + 1); if (!one.trim()) continue;
+      workRaw(j, "< " + one);
       let e; try { e = JSON.parse(one); } catch { continue; }
-      try { workEvent(e); } catch (err) { workRaw("! " + err.message); }
+      try { workEvent(j, e); } catch (err) { workRaw(j, "! " + err.message); }
     }
   });
-  p.stderr.on("data", (chunk) => workRaw("! " + chunk));
-  p.on("error", (err) => { if (W.proc === p) W.proc = null; $("#termStop").hidden = !S.pty; workAdd("err", "Claude를 실행하지 못했습니다: " + err.message + " (위의 \"터미널로 실행\"을 눌러 보세요)"); workNow("실행하지 못했습니다", false); });
-  p.on("exit", (code) => { if (W.proc !== p) return; W.proc = null; $("#termStop").hidden = !S.pty; workNow(code ? "작업 창이 끝났습니다 (코드 " + code + "). \"자세히 보기\"에 기록이 있습니다." : "작업 창이 끝났습니다", false); if (live()) refresh(); });
-  workSay(cmd);
+  p.stderr.on("data", (chunk) => workRaw(j, "! " + chunk));
+  p.on("error", (err) => { if (j.proc === p) j.proc = null; if (j === W) $("#termStop").hidden = !S.pty; workAdd(j, "err", "Claude를 실행하지 못했습니다: " + err.message + " (위의 \"터미널로 실행\"을 눌러 보세요)"); j.waiting = 0; workNow(j, "실행하지 못했습니다", false); pump(); });
+  p.on("exit", (code) => { if (j.proc !== p) return; j.proc = null; j.waiting = 0; if (j === W) $("#termStop").hidden = !S.pty; workNow(j, code ? "작업 창이 끝났습니다 (코드 " + code + "). \"자세히 보기\"에 기록이 있습니다." : "작업 창이 끝났습니다", false); drawJobs(); pump(); if (live()) refresh(); if (view() === "projects") paint(); });
+  workSay(j, cmd, opt.shown);
 }
+$("#jobPick").onchange = (ev) => { const j = JOBS.get(ev.target.value); if (j) showJob(j); };
 $("#workForm").onsubmit = (ev) => {
   ev.preventDefault(); const t = $("#workInput").value.trim(); if (!t) return;
   $("#workInput").value = "";
-  if (W.proc) return workSay(t);
+  const j = W || job(openKey() || "@main");
+  if (j.proc) return workSay(j, t);
   if (!(S.wsOk && S.claude)) return toast("작업 폴더에 연결된 뒤에 쓸 수 있습니다.");
-  runWorkText(t);
+  runWorkText(j.key, t);
 };
-async function runWorkText(t) { await findAuth(); if (S.authOk === false) return askLogin(() => { runWork(t); }); runWork(t); }
+// a new Claude Code started from a lesson's screen is told which lesson the words are about
+async function runWorkText(key, t) {
+  const [ci, li] = key[0] === "@" ? [] : key.split("/");
+  const go = () => runJob(key, li ? `시리즈 ${ci} 의 강 ${li} 에 대한 요청입니다.\n\n${t}` : t, null, { shown: t });
+  await findAuth(); if (S.authOk === false) return askLogin(go); go();
+}
 $("#workRawBtn").title = "Shift를 누른 채 누르면 Claude Code와 주고받은 원문 기록을 봅니다";
 $("#workRawBtn").onclick = (ev) => {
-  if (ev.shiftKey) { const r = $("#workRaw"); r.hidden = !r.hidden; if (!r.hidden) { setQuiet(false); r.textContent = W.raw; r.scrollTop = r.scrollHeight; } return; }
+  if (ev.shiftKey) { const r = $("#workRaw"); r.hidden = !r.hidden; if (!r.hidden) { setQuiet(false); r.textContent = W ? W.raw : ""; r.scrollTop = r.scrollHeight; } return; }
   setQuiet(!$("#work").classList.contains("quiet"));
 };
 $("#workTermBtn").onclick = async () => {
-  const cmd = W.cmd; if (!cmd || !safeCommand(cmd)) return toast("터미널로 다시 실행할 단계가 없습니다.");
-  if (W.proc) { await W.proc.kill().catch(() => {}); W.proc = null; }
+  const cmd = W ? W.cmd : ""; if (!cmd || !safeCommand(cmd)) return toast("터미널로 다시 실행할 단계가 없습니다.");
+  if (W.proc) { const p = W.proc; W.proc = null; await p.kill().catch(() => {}); workNow(W, "터미널로 옮겼습니다", false); }
   workClose(); runLineNow(claudeLine(`"${cmd}"`), cmd);
 };
 async function runLine(line, cmd, cwd) {
@@ -824,7 +911,7 @@ function startPty(line) {
   S.term.focus();
 }
 $("#termHide").onclick = () => { $("#drawer").hidden = true; S.chatOpen = false; S.autoHid = false; };
-$("#termStop").onclick = async () => { if (W.proc) { await W.proc.kill().catch(() => {}); } if (S.pty) { await S.pty.kill().catch(() => {}); } };
+$("#termStop").onclick = async () => { if (W?.proc) { await W.proc.kill().catch(() => {}); } if (S.pty) { await S.pty.kill().catch(() => {}); } };
 
 // ---------- views ----------
 const view = () => { const h = location.hash.slice(1); return ["projects", "new-lesson", "usage", "status"].includes(h) ? h : "projects"; };
@@ -878,11 +965,12 @@ async function loadSeries(id) {
 const fileHref = (path) => `http://localhost:${S.port}/f/${path.split("/").map(encodeURIComponent).join("/")}`;
 const lessonDone = (l) => l.done === l.stages.length;
 function lessonLabel(c, l) {
-  const st = S.extra[c.id]?.[l.id]?.state || {};
+  const st = S.extra[c.id]?.[l.id]?.state || {}, key = c.id + "/" + l.id, j = JOBS.get(key);
+  if (jobLive(j)) return j.busy ? ["running", "만드는 중"] : ["waiting", "답 기다리는 중"];
+  if (queued(key)) return ["todo", "차례 기다리는 중"];
   if (lessonDone(l) || st.delivered) return ["passed", "완성"];
   if (st.blocked) return ["failed", "막힘"];
   if (st.awaitingFinal) return ["waiting", "검수할 것 확인"];
-  if (W.proc && W.busy && (W.last.includes(l.id) || (l.done > 0 && !l.stages.some((s) => s.status === "waiting")))) return ["running", "만드는 중"];
   if (l.stages.some((s) => s.status === "waiting")) return ["waiting", "확인 필요"];
   if (l.done === 0) return ["todo", "계획"];
   return ["stale", "중간까지 만듦"];
@@ -897,7 +985,8 @@ function foldersHTML() {
     const done = c.lessons.filter(lessonDone).length;
     const steps = c.lessons.reduce((a, l) => a + l.done, 0), total = c.lessons.reduce((a, l) => a + l.stages.length, 0);
     const wait = c.lessons.filter((l) => l.stages.some((s) => s.status === "waiting")).length;
-    h += `<button class="folder" data-series="${esc(c.id)}"><b>${esc(c.title)}</b><span>강 ${c.lessons.length}개, 완성 ${done}개${wait ? `, 확인 필요 ${wait}개` : ""}</span>${c.audience ? `<span>${esc(c.audience)}</span>` : ""}${pbar(steps, total)}</button>`;
+    const run = c.lessons.filter((l) => jobLive(JOBS.get(c.id + "/" + l.id)) || queued(c.id + "/" + l.id)).length;
+    h += `<button class="folder" data-series="${esc(c.id)}"><b>${esc(c.title)}</b><span>강 ${c.lessons.length}개, 완성 ${done}개${run ? `, 만드는 중 ${run}개` : ""}${wait ? `, 확인 필요 ${wait}개` : ""}</span>${c.audience ? `<span>${esc(c.audience)}</span>` : ""}${pbar(steps, total)}</button>`;
   }
   return h + `<button class="folder add" data-newseries="1">새 시리즈 만들기</button></div>`;
 }
@@ -931,14 +1020,18 @@ function lessonPanelHTML(c, l) {
 }
 function seriesHTML(c) {
   const info = S.info[c.id] || {}, auto = info.mode === "auto";
-  const left = c.lessons.filter((l) => !lessonDone(l) && !S.extra[c.id]?.[l.id]?.state?.awaitingFinal).length;
+  const busyOf = (l) => jobLive(JOBS.get(c.id + "/" + l.id)), waitOf = (l) => queued(c.id + "/" + l.id);
+  const left = c.lessons.filter((l) => !lessonDone(l) && !S.extra[c.id]?.[l.id]?.state?.awaitingFinal && !busyOf(l) && !waitOf(l)).length;
+  const nRun = c.lessons.filter(busyOf).length, nWait = c.lessons.filter(waitOf).length;
   const chips = [c.audience, c.lang === "en" ? "영어" : c.lang === "ko" ? "한국어" : c.lang, "규칙 " + c.ruleset].filter(Boolean).map((x) => `<span class="chip">${esc(x)}</span>`).join("");
   let h = `<div class="head"><div><button class="btn" id="backSeries">시리즈 목록으로</button><h1 style="margin-top:12px">${esc(c.title)}</h1><p style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="chip mono">${esc(c.id)}</span>${chips}</p></div>
     <div class="tally"><span><b>${c.lessons.length}</b>강</span><span><b>${c.lessons.filter(lessonDone).length}</b>완성</span></div></div>
   <div class="card" style="max-width:none;margin-bottom:16px">
     <div class="row" style="flex-wrap:wrap"><span>진행 방식: <b>${auto ? "자동" : "수동"}</b></span><span style="color:var(--muted);font-size:13px">${auto ? "묻지 않고 끝까지 만들고, 렌더 전에 검수할 것 목록을 보여 줍니다." : "확인이 필요한 곳마다 멈추고 묻습니다."}</span>${live() ? `<button class="btn" id="modeToggle">${auto ? "수동으로 바꾸기" : "자동으로 바꾸기"}</button>` : ""}</div>
     <div class="row" style="flex-wrap:wrap"><button class="btn primary" id="makeAll"${left ? "" : " disabled"}>남은 강 모두 만들기 (${left})</button>
-      <input type="text" id="addSrc" placeholder="강 추가: 자료 링크나 파일 경로" autocomplete="off" spellcheck="false" style="flex:1;min-width:220px;border:1px solid var(--line);border-radius:7px;padding:6px 10px;background:var(--bg);color:var(--ink)" value="${esc(S.addSrc || "")}"><button class="btn" id="addLesson">강 추가하고 만들기</button></div>
+      <label style="font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center">한 번에 <select id="parPick" style="border:1px solid var(--line);border-radius:7px;padding:4px 6px;background:var(--bg);color:var(--ink);font:inherit">${[1, 2, 3, 4].map((n) => `<option value="${n}"${n === S.par ? " selected" : ""}>${n}강</option>`).join("")}</select>씩 동시에 만듭니다. 나머지는 차례를 기다립니다.</label>
+      ${nRun || nWait ? `<span style="font-size:13px">만드는 중 <b>${nRun}</b>강, 차례 기다리는 중 <b>${nWait}</b>강</span><button class="btn" id="stopSeries">이 시리즈 작업 모두 멈추기</button>` : ""}</div>
+    <div class="row" style="flex-wrap:wrap;align-items:flex-start"><textarea id="addSrc" rows="2" placeholder="강 추가: 자료 링크나 파일 경로. 여러 강을 한번에 더하려면 한 줄에 하나씩 적습니다." autocomplete="off" spellcheck="false" aria-label="더할 강의 자료" style="flex:1;min-width:220px;border:1px solid var(--line);border-radius:7px;padding:6px 10px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical">${esc(S.addSrc || "")}</textarea><button class="btn" id="addLesson">강 추가하고 만들기</button></div>
   </div><article class="course">`;
   if (!c.lessons.length) h += `<p style="padding:16px;margin:0">아직 강이 없습니다.</p>`;
   for (const l of c.lessons) {
@@ -1028,11 +1121,11 @@ function phaseBoxHTML(c, l, ph) {
 function lessonHTML(c, l) {
   const D = data(), key = c.id + "/" + l.id, det = S.details[key], x = S.extra[c.id]?.[l.id] || {}, st = x.state || {};
   const [cls, label] = lessonLabel(c, l), auto = (S.info[c.id] || {}).mode === "auto";
-  const working = !!W.proc && (W.busy || W.waiting > 0);
+  const J = JOBS.get(key), working = jobLive(J), inLine = !working && queued(key), busy = working && J.busy;
   const nextPhase = l.next ? D.stages.find((s) => s.id === l.next.stage)?.phase : "";
   let h = `<div class="head"><div><button class="btn" id="backLesson">${esc(c.title)} 시리즈로</button><h1 style="margin-top:12px">${esc(l.title || l.id)}</h1><p style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="chip mono">${esc(l.id)}</span><span class="chip">${auto ? "자동" : "수동"}</span><span class="pill ${cls}">${esc(label)}</span></p></div></div>
     <div class="steps5">` + D.phases.map((ph, i) => {
-      let s = phaseState(l, ph); if (s === "todo" && working && W.busy && ph.id === nextPhase) s = "running";
+      let s = phaseState(l, ph); if (s === "todo" && busy && ph.id === nextPhase) s = "running";
       return `<button class="st ${s}" data-phasepick="${esc(ph.id)}" aria-expanded="${S.phasePick?.[key] === ph.id}"><b>${i + 1}. ${esc(ph.t)}</b><small>${esc(STATUS[s] || s)}</small></button>`;
     }).join("") + `</div>`;
   const picked = D.phases.find((ph) => ph.id === S.phasePick?.[key]);
@@ -1040,11 +1133,11 @@ function lessonHTML(c, l) {
   const nx = l.next ? D.stages.find((s) => s.id === l.next.stage) : null;
   const idle = cls === "passed" ? "완성했습니다. 결과물은 오른쪽에서 엽니다." : st.blocked ? "막힌 곳이 있어 멈췄습니다." : st.awaitingFinal ? "검수할 것을 확인해 주세요. 승인하면 영상을 렌더합니다."
     : l.done === 0 ? "아직 시작하지 않았습니다." : nx ? "멈춰 있습니다. 다음 단계: " + nx.t : "멈춰 있습니다.";
-  h += `<div class="nowline${working ? (W.busy ? " busy" : " ask") : ""}"><span class="dot"></span><span id="nowLine">${esc(working ? W.nowText : idle)}</span>${W.proc ? `<button class="btn" id="nowStop">작업 끝내기</button>` : ""}${st.awaitingFinal && !working ? `<button class="btn primary" data-approve="${esc(key)}">이대로 승인하고 렌더</button>` : ""}<button class="btn" id="chatOpen">Claude에게 말하기</button></div>
+  h += `<div class="nowline${working ? (busy ? " busy" : " ask") : ""}"><span class="dot"></span><span id="nowLine">${esc(working ? J.nowText : inLine ? "차례를 기다리는 중입니다. 앞선 강이 끝나면 시작합니다." : idle)}</span>${J?.proc || inLine ? `<button class="btn" id="nowStop">${inLine ? "차례에서 빼기" : "작업 끝내기"}</button>` : ""}${st.awaitingFinal && !working ? `<button class="btn primary" data-approve="${esc(key)}">이대로 승인하고 렌더</button>` : ""}<button class="btn" id="chatOpen">Claude에게 말하기</button></div>
     <div class="lgrid">${previewHTML(l, det, key)}<div class="side"><div class="askslot" id="askSlot"></div>`;
   if (st.blocked) h += `<div class="banner" style="margin:0"><b>막힌 곳이 있습니다.</b><span>${esc(st.blocked)}</span></div>`;
   h += reviewListHTML(c, l, x);
-  if (cls !== "passed" && !st.awaitingFinal && !working) h += `<div class="sidecard"><button class="btn primary" data-make="${esc(key)}">${l.done ? "이어서 만들기" : "이 강 만들기"}</button><p class="hint">${auto ? "묻지 않고 끝까지 만든 뒤, 렌더 전에 검수할 것을 보여 줍니다." : "확인이 필요한 곳마다 멈추고 여기에 물어봅니다."}</p></div>`;
+  if (!lessonDone(l) && !st.delivered && !st.awaitingFinal && !working && !inLine) h += `<div class="sidecard"><button class="btn primary" data-make="${esc(key)}">${l.done ? "이어서 만들기" : "이 강 만들기"}</button><p class="hint">${auto ? "묻지 않고 끝까지 만든 뒤, 렌더 전에 검수할 것을 보여 줍니다." : "확인이 필요한 곳마다 멈추고 여기에 물어봅니다."}</p></div>`;
   const stat = Object.fromEntries(l.stages.map((s) => [s.id, s.status]));
   h += `<div class="sidecard"><h3>단계 ${l.done}/${l.stages.length}</h3><ul>` + D.stages.filter((s) => stat[s.id]).map((s) => `<li><i class="cell ${esc(stat[s.id])}"></i><span>${esc(s.t)}</span><small>${esc(STATUS[stat[s.id]] || stat[s.id])}</small></li>`).join("") + `</ul></div>`;
   const dec = Array.isArray(st.autoDecisions) ? st.autoDecisions : [];
@@ -1065,10 +1158,10 @@ function bindLesson(root) {
   const sh = root.querySelector("[data-shot]"); if (sh && live()) loadShot(sh.dataset.shot);
   const doc = root.querySelector("[data-doc]"); if (doc && live()) loadDoc(doc.dataset.doc);
   root.querySelectorAll("[data-openfile]").forEach((b) => b.onclick = () => S.desktop.shell.openPath(wsPath(b.dataset.openfile)).catch((e) => toast("열지 못했습니다: " + e.message)));
-  const stop = $("#nowStop"); if (stop) stop.onclick = () => $("#termStop").click();
+  const stop = $("#nowStop"); if (stop) stop.onclick = () => stopJob(key);
   $("#chatOpen").onclick = () => {
     if (!(S.wsOk && S.claude)) return toast("작업 폴더에 연결된 뒤에 쓸 수 있습니다.");
-    S.chatOpen = true; workOpen(); setQuiet(false); $("#drawer").hidden = false; $("#workInput").focus();
+    S.chatOpen = true; workOpen(job(key)); setQuiet(false); $("#drawer").hidden = false; $("#workInput").focus();
   };
   root.querySelectorAll("details[data-dec]").forEach((d) => d.ontoggle = () => { S.decOpen = d.open; });
 }
@@ -1120,7 +1213,7 @@ async function planStart() {
     else { S.plan = { path: S.planPath, stage: "failed", problems: (d && d.problems) || [] }; }
     if (view() === "new-lesson") paint(); else toast("자료를 다 읽었습니다. 새 시리즈 화면에서 이어 가세요.");
     notify("hyperlesson: 자료를 읽었습니다. 시작 양식을 확인해 주세요.");
-  });
+  }, "@plan");
 }
 async function planGo() {
   const P = S.plan, p = P.data.proposal;
@@ -1128,10 +1221,21 @@ async function planGo() {
   if (!make.length) return toast("지금 만들 강을 하나 이상 골라 주세요.");
   const chosen = {};
   for (const f of p.fields || []) chosen[f.key] = (P.text[f.key] || "").trim() || f.options?.[P.chosen[f.key] || 0]?.label || "";
-  const d = { ...P.data, proposal: { ...p, title: P.title.trim() || p.title }, chosen, make, mode: P.mode };
+  const d = { ...P.data, proposal: { ...p, title: P.title.trim() || p.title }, chosen, make, mode: P.mode, makeLater: true };
   try { await writeJSONFile(P.path, d); } catch (e) { return toast("계획 파일을 쓰지 못했습니다: " + e.message); }
   P.stage = "starting"; paint();
-  runCommand("/hyperlesson-run " + P.path, () => planTick());
+  // this job only creates the series; the lessons are then made side by side, each in its own job
+  runCommand("/hyperlesson-run " + P.path, async () => {
+    const pj = JOBS.get("@plan"); if (pj?.proc) { const pr = pj.proc; pj.proc = null; pr.kill().catch(() => {}); }
+    await refresh();
+    const d2 = await readJSONFile(P.path), sid = d2 && d2.series, c = sid && data().courses.find((x) => x.id === sid);
+    if (!c) return planTick();
+    S.seriesRaw = ""; S.series = sid; store.set("series", sid); await loadSeries(sid);
+    const ids = c.lessons.filter((l) => make.includes(l.id) && !lessonDone(l) && !S.extra[sid]?.[l.id]?.state?.awaitingFinal).map((l) => l.id);
+    if (!ids.length && !c.lessons.some((l) => make.includes(l.id))) toast("시리즈를 만들었습니다. \"남은 강 모두 만들기\"를 눌러 시작해 주세요.", 9000);
+    planReset(); if (view() === "new-lesson") location.hash = "#projects"; else paint();
+    runMany(sid, ids);
+  }, "@plan");
 }
 function newHTML() {
   const P = S.plan, head = (sub) => `<div class="head"><div><h1>새 시리즈</h1><p>${sub}</p></div></div>`;
@@ -1173,7 +1277,12 @@ function bindSeries(root) {
   root.querySelectorAll("[data-series]").forEach((b) => b.onclick = () => { S.series = b.dataset.series; store.set("series", S.series); S.seriesRaw = ""; $("#scroll").scrollTop = 0; paint(); loadSeries(S.series); });
   root.querySelectorAll("[data-newseries]").forEach((b) => b.onclick = () => (location.hash = "#new-lesson"));
   const back = $("#backSeries"); if (back) back.onclick = () => { S.series = ""; store.set("series", ""); S.lessonView = ""; store.set("lessonView", ""); paint(); };
-  const all = $("#makeAll"); if (all) all.onclick = () => runCommand("/hyperlesson-run " + S.series);
+  const all = $("#makeAll"); if (all) all.onclick = () => {
+    const c = course(); if (!c || !need()) return;
+    runMany(c.id, c.lessons.filter((l) => !lessonDone(l) && !S.extra[c.id]?.[l.id]?.state?.awaitingFinal && !jobLive(JOBS.get(c.id + "/" + l.id)) && !queued(c.id + "/" + l.id)).map((l) => l.id));
+  };
+  const pp = $("#parPick"); if (pp) pp.onchange = () => { S.par = Number(pp.value) || 3; store.set("par", S.par); pump(); paint(); };
+  const ss = $("#stopSeries"); if (ss) ss.onclick = async () => { const c = course(); if (!c) return; for (const l of c.lessons) await stopJob(c.id + "/" + l.id); };
   const mt = $("#modeToggle"); if (mt) mt.onclick = async () => {
     const rel = `courses/${S.series}/course.json`, info = await readJSONFile(rel);
     if (!info) return toast("시리즈 설정 파일을 읽지 못했습니다.");
@@ -1182,19 +1291,29 @@ function bindSeries(root) {
   };
   const as = $("#addSrc"); if (as) as.oninput = (e) => { S.addSrc = e.target.value; };
   const al = $("#addLesson"); if (al) al.onclick = async () => {
-    const src = (S.addSrc || "").trim(); if (!src) return toast("더할 강의 자료 링크나 파일 경로를 적어 주세요."); if (!need()) return;
-    const rel = "inbox/add-" + Date.now() + ".json";
-    try { await writeJSONFile(rel, { series: S.series, add: { source: src } }); } catch (e) { return toast("요청 파일을 쓰지 못했습니다: " + e.message); }
-    S.addSrc = ""; document.activeElement.blur(); runCommand("/hyperlesson-run " + rel);
+    const srcs = (S.addSrc || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    if (!srcs.length) return toast("더할 강의 자료 링크나 파일 경로를 적어 주세요."); if (!need()) return;
+    if (needPlugin(14)) return;
+    // one short job adds the lessons to the series (so their ids do not collide), then each new lesson is made in its own job
+    const sid = S.series, before = new Set((course()?.lessons || []).map((l) => l.id)), rel = "inbox/add-" + Date.now() + ".json", jk = "@add-" + Date.now();
+    try { await writeJSONFile(rel, { series: sid, add: srcs.map((source) => ({ source })), makeLater: true }); } catch (e) { return toast("요청 파일을 쓰지 못했습니다: " + e.message); }
+    S.addSrc = ""; al.blur(); as.value = "";
+    runCommand("/hyperlesson-run " + rel, async () => {
+      const j = JOBS.get(jk); if (j?.proc) { const p = j.proc; j.proc = null; p.kill().catch(() => {}); }
+      await refresh();
+      const fresh = (data().courses.find((x) => x.id === sid)?.lessons || []).filter((l) => !before.has(l.id)).map((l) => l.id);
+      if (!fresh.length) return toast("더해진 강을 찾지 못했습니다. 작업 창의 기록을 확인해 주세요.", 8000);
+      runMany(sid, fresh);
+    }, jk);
   };
-  root.querySelectorAll("[data-make]").forEach((b) => b.onclick = () => runCommand("/hyperlesson-run " + b.dataset.make.replace("/", " ")));
-  root.querySelectorAll("[data-approve]").forEach((b) => b.onclick = () => { b.disabled = true; runCommand("/hyperlesson-run " + b.dataset.approve.replace("/", " ") + " 승인"); });
+  root.querySelectorAll("[data-make]").forEach((b) => b.onclick = () => runCommand("/hyperlesson-run " + b.dataset.make.replace("/", " "), null, b.dataset.make));
+  root.querySelectorAll("[data-approve]").forEach((b) => b.onclick = () => { b.disabled = true; runCommand("/hyperlesson-run " + b.dataset.approve.replace("/", " ") + " 승인", null, b.dataset.approve, { heavy: true }); });
   root.querySelectorAll("[data-fixtext]").forEach((t) => t.oninput = () => { (S.fixText ||= {})[t.dataset.fixtext] = t.value; });
   root.querySelectorAll("[data-fix]").forEach((b) => b.onclick = async () => {
     const key = b.dataset.fix, text = (S.fixText?.[key] || "").trim(); if (!text) return toast("고칠 것을 적어 주세요."); if (!need()) return;
     const [series, lesson] = key.split("/"), rel = "inbox/fix-" + Date.now() + ".json";
     try { await writeJSONFile(rel, { series, lesson, fix: text }); } catch (e) { return toast("요청 파일을 쓰지 못했습니다: " + e.message); }
-    S.fixText[key] = ""; document.activeElement.blur(); runCommand("/hyperlesson-run " + rel);
+    S.fixText[key] = ""; document.activeElement.blur(); runCommand("/hyperlesson-run " + rel, null, key);
   });
   root.querySelectorAll("details[data-stages]").forEach((d) => d.ontoggle = () => { S.stagesOpen = d.open; });
 }
@@ -1310,8 +1429,8 @@ function paint() {
   bind(v);
   placeCards();
   // in the lesson screen the page itself says what is happening, so the work panel stays folded until the person opens it
-  if (W.proc && !$("#work").hidden) {
-    if (lessonOpen()) { if (!S.chatOpen && !$("#drawer").hidden) { $("#drawer").hidden = true; S.autoHid = true; } }
+  if (W && W.proc && !$("#work").hidden) {
+    if (openKey() === W.key) { if (!S.chatOpen && !$("#drawer").hidden) { $("#drawer").hidden = true; S.autoHid = true; } }
     else if (S.autoHid) { $("#drawer").hidden = false; S.autoHid = false; }
   }
 }
@@ -1320,10 +1439,11 @@ function bind(v) {
   if (v === "projects") {
     root.querySelectorAll(".lesson").forEach((b) => b.onclick = () => { const k = b.dataset.key; S.open = k; store.set("open", k); S.lessonView = k; store.set("lessonView", k); $("#scroll").scrollTop = 0; loadDetail(k); paint(); });
     root.querySelectorAll("[data-cmd]").forEach((b) => b.onclick = () => {
-      if (b.dataset.phase !== "deliver") return runCommand(b.dataset.cmd);
+      const jk = openKey() || S.open || "@main";
+      if (b.dataset.phase !== "deliver") return runCommand(b.dataset.cmd, null, jk);
       const slot = b.closest(".detail").querySelector('[id^="renderAsk-"]');
       slot.innerHTML = `<div class="banner" style="margin:0"><span>납품은 영상 렌더를 포함해 몇 분 이상 걸립니다. 지금 시작할까요?</span><button class="btn warn" id="goDeliver">렌더하고 납품 시작</button><button class="btn" id="noDeliver">취소</button></div>`;
-      $("#goDeliver").onclick = () => { slot.innerHTML = ""; runCommand(b.dataset.cmd); };
+      $("#goDeliver").onclick = () => { slot.innerHTML = ""; runCommand(b.dataset.cmd, null, jk, { heavy: true }); };
       $("#noDeliver").onclick = () => (slot.innerHTML = "");
     });
     bindSeries(root); bindLesson(root);
@@ -1400,6 +1520,13 @@ async function connectClick() {
   connect();
 }
 $("#connBtn").onclick = connectClick;
+// a tab in the left rail always opens that tab's first screen, also when it is the tab already showing
+document.querySelectorAll(".nav a").forEach((a) => a.addEventListener("click", () => {
+  if (a.dataset.view === "projects") { S.series = ""; store.set("series", ""); S.lessonView = ""; store.set("lessonView", ""); S.seriesRaw = ""; }
+  if (a.dataset.view === "new-lesson" && S.plan && S.plan.stage === "failed") planReset();
+  $("#scroll").scrollTop = 0;
+  if (view() === a.dataset.view) paint();
+}));
 window.addEventListener("hashchange", () => { paint(); if (view() === "usage") loadUsage(); });
 paint();
 (async () => {

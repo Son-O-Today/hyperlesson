@@ -140,6 +140,23 @@ pre.out { margin: 6px 0 0; padding: 8px 10px; background: var(--panel); border: 
 .field label { font-size: 13px; font-weight: 600; }
 .field input[type="text"] { border: 1px solid var(--line); background: var(--bg); border-radius: 7px; padding: 8px 10px; width: 100%; font-family: var(--font-mono); font-size: 13px; }
 .field small { color: var(--muted); font-size: 12.5px; }
+.addbox { border: 2px dashed var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.addbox.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.addbox h3 { margin: 0; font-size: 14px; }
+.addbox input[type="text"] { flex: 1; min-width: 200px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; background: var(--bg); color: var(--ink); font: inherit; }
+.additems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.additems li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--panel); cursor: grab; }
+.additems li.drag { opacity: 0.45; }
+.additems li.into { border-color: var(--accent); box-shadow: 0 -2px 0 var(--accent); }
+.additems .no { flex: none; font-weight: 600; font-size: 12.5px; background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 2px 10px; }
+.additems .what { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
+.additems .what small { display: block; color: var(--muted); font-size: 12px; }
+.additems button { flex: none; border: 1px solid var(--line); background: none; color: inherit; border-radius: 6px; padding: 2px 8px; font-size: 13px; cursor: pointer; }
+.additems button:disabled { opacity: 0.35; cursor: default; }
+.addsum { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.addsum .dots { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.addsum .dots i { width: 14px; height: 14px; border-radius: 4px; background: var(--line); display: block; }
+.addsum .dots i.new { background: var(--accent); }
 .picked { font-family: var(--font-mono); font-size: 13px; background: var(--bg); border-radius: 6px; padding: 7px 10px; overflow-wrap: anywhere; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
@@ -359,7 +376,7 @@ function toast(msg, ms = 4500) { const t = $("#toast"); t.textContent = msg; t.h
 
 const STATUS = { passed: "완료", todo: "대기", stale: "다시 필요", waiting: "확인 필요", running: "진행 중", failed: "실패", skipped: "건너뜀" };
 // keep in step with the plugin version when the app changes
-const APP_VERSION = "0.14.2", ENGINE_NEEDS = "0.12.0";
+const APP_VERSION = "0.15.0", ENGINE_NEEDS = "0.12.0";
 const verLess = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
 const WHO = { claude: "Claude", person: "사람", tool: "스크립트", hf: "HyperFrames" };
 
@@ -680,7 +697,7 @@ async function runMany(series, ids) {
 // Each lesson has its own job (its own Claude Code process and log), so lessons can be made side by side.
 const JOBS = new Map(), QUEUE = [];
 let W = null; // the job the work panel shows
-S.par = Math.max(1, Math.min(4, Number(store.get("par", 3)) || 3));
+S.par = 3; // lessons made side by side; the rest wait in line (not a setting: more than this strains voice making and usage limits)
 const WORK_ARGS = "-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --permission-mode acceptEdits";
 function job(key) {
   let j = JOBS.get(key);
@@ -1062,9 +1079,13 @@ function seriesHTML(c) {
   <div class="card" style="max-width:none;margin-bottom:16px">
     <div class="row" style="flex-wrap:wrap"><span>진행 방식: <b>${auto ? "자동" : "수동"}</b></span><span style="color:var(--muted);font-size:13px">${auto ? "묻지 않고 끝까지 만들고, 렌더 전에 검수할 것 목록을 보여 줍니다." : "확인이 필요한 곳마다 멈추고 묻습니다."}</span>${live() ? `<button class="btn" id="modeToggle">${auto ? "수동으로 바꾸기" : "자동으로 바꾸기"}</button>` : ""}</div>
     <div class="row" style="flex-wrap:wrap"><button class="btn primary" id="makeAll"${left ? "" : " disabled"}>남은 강 모두 만들기 (${left})</button>
-      <label style="font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center">한 번에 <select id="parPick" style="border:1px solid var(--line);border-radius:7px;padding:4px 6px;background:var(--bg);color:var(--ink);font:inherit">${[1, 2, 3, 4].map((n) => `<option value="${n}"${n === S.par ? " selected" : ""}>${n}강</option>`).join("")}</select>씩 동시에 만듭니다. 나머지는 차례를 기다립니다.</label>
-      ${nRun || nWait ? `<span style="font-size:13px">만드는 중 <b>${nRun}</b>강, 차례 기다리는 중 <b>${nWait}</b>강</span><button class="btn" id="stopSeries">이 시리즈 작업 모두 멈추기</button>` : ""}</div>
-    <div class="row" style="flex-wrap:wrap;align-items:flex-start"><textarea id="addSrc" rows="2" placeholder="강 추가: 자료 링크나 파일 경로. 여러 강을 한번에 더하려면 한 줄에 하나씩 적습니다." autocomplete="off" spellcheck="false" aria-label="더할 강의 자료" style="flex:1;min-width:220px;border:1px solid var(--line);border-radius:7px;padding:6px 10px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical">${esc(S.addSrc || "")}</textarea><button class="btn" id="addLesson">강 추가하고 만들기</button></div>
+      ${nRun || nWait ? `<span style="font-size:13px">만드는 중 <b>${nRun}</b>강, 차례 기다리는 중 <b>${nWait}</b>강</span><button class="btn" id="stopSeries">이 시리즈 작업 모두 멈추기</button>` : `<span style="font-size:13px;color:var(--muted)">여러 강은 ${S.par}강씩 나란히 만들고 나머지는 차례를 기다립니다.</span>`}</div>
+    <div class="addbox" id="addBox">
+      <h3>강 추가</h3>
+      <p class="hint" style="margin:0">자료 하나가 강 하나가 됩니다. 링크를 적어 넣거나 파일을 이 상자에 끌어다 놓으세요. 넣은 뒤에는 끌어서 순서를 바꿀 수 있습니다.</p>
+      <div class="row"><input type="text" id="addSrc" placeholder="자료 링크나 파일 경로 (적고 Enter)" autocomplete="off" spellcheck="false" aria-label="더할 강의 자료" value="${esc(S.addSrc || "")}"><button class="btn" id="addItem">목록에 넣기</button><label class="btn" for="addFile">파일 고르기</label><input type="file" id="addFile" hidden multiple accept=".pdf,.pptx,.docx,.md,.txt,.html,.hwp,.hwpx,.key"></div>
+      <div id="addList"></div>
+    </div>
   </div><article class="course">`;
   if (!c.lessons.length) h += `<p style="padding:16px;margin:0">아직 강이 없습니다.</p>`;
   for (const l of c.lessons) {
@@ -1304,6 +1325,57 @@ function newHTML() {
     <div class="row"><button class="btn primary" id="planStart">자료 읽고 추천받기</button></div>
   </div>`;
 }
+// the list of lessons about to be added: one item is one lesson, the order here is the order of the lessons
+function drawAdd() {
+  const el = $("#addList"); if (!el) return;
+  const items = S.addItems || [], c = data().courses.find((x) => x.id === S.series), have = c ? c.lessons.length : 0;
+  if (!items.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<ol class="additems">` + items.map((it, i) => `<li draggable="true" data-i="${i}"><span class="no">${have + i + 1}강</span><span class="what">${esc(it.text)}<small>${it.file ? "파일, " + (it.file.size / 1048576).toFixed(1) + " MB" : /^https?:/i.test(it.text) ? "링크" : "파일 경로"}</small></span><button type="button" data-up="${i}" aria-label="위로"${i ? "" : " disabled"}>↑</button><button type="button" data-down="${i}" aria-label="아래로"${i < items.length - 1 ? "" : " disabled"}>↓</button><button type="button" data-del="${i}" aria-label="빼기">빼기</button></li>`).join("") + `</ol>
+    <div class="addsum"><span class="dots" role="img" aria-label="지금 ${have}강, 새로 ${items.length}강">${"<i></i>".repeat(Math.min(have, 60))}${'<i class="new"></i>'.repeat(Math.min(items.length, 60))}</span><span>지금 <b>${have}</b>강 + 새로 <b>${items.length}</b>강 = 모두 <b>${have + items.length}</b>강</span>
+      <button class="btn primary" id="addGo">${items.length}강 추가하고 만들기</button><button class="btn" id="addClear">목록 비우기</button></div>`;
+  const move = (from, to) => { if (from === to || from < 0 || to < 0 || to >= items.length) return; const [x] = items.splice(from, 1); items.splice(to, 0, x); drawAdd(); };
+  el.querySelectorAll("[data-up]").forEach((b) => b.onclick = () => move(Number(b.dataset.up), Number(b.dataset.up) - 1));
+  el.querySelectorAll("[data-down]").forEach((b) => b.onclick = () => move(Number(b.dataset.down), Number(b.dataset.down) + 1));
+  el.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { items.splice(Number(b.dataset.del), 1); drawAdd(); });
+  let from = -1;
+  el.querySelectorAll("li").forEach((li) => {
+    const i = Number(li.dataset.i);
+    li.ondragstart = (e) => { from = i; li.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); };
+    li.ondragend = () => { from = -1; el.querySelectorAll("li").forEach((x) => x.classList.remove("drag", "into")); };
+    li.ondragover = (e) => { if (from < 0) return; e.preventDefault(); e.stopPropagation(); el.querySelectorAll("li").forEach((x) => x.classList.toggle("into", x === li && i !== from)); };
+    li.ondrop = (e) => { if (from < 0) return; e.preventDefault(); e.stopPropagation(); const f = from; from = -1; move(f, i); };
+  });
+  $("#addClear").onclick = () => { S.addItems = []; drawAdd(); };
+  $("#addGo").onclick = addGo;
+}
+async function addGo() {
+  const items = S.addItems || []; if (!items.length) return;
+  if (!live()) return toast("작업 폴더에 연결된 뒤에 쓸 수 있습니다. 연결 상태 화면을 확인해 주세요.");
+  if (needPlugin(14)) return;
+  const sid = S.series, c = data().courses.find((x) => x.id === sid), before = new Set((c?.lessons || []).map((l) => l.id)), ts = Date.now(), rel = "inbox/add-" + ts + ".json", jk = "@add-" + ts;
+  const add = [];
+  try {
+    for (const it of items) {
+      if (!it.file) { add.push({ source: it.text }); continue; }
+      const name = it.file.name.replace(/["'`$;&|<>\\/:*?\r\n]/g, "_");
+      let to = "inbox/" + name;
+      await S.desktop.fs.mkdir(wsPath("inbox"), { recursive: true });
+      if (await S.desktop.fs.exists(wsPath(to))) to = "inbox/" + Date.now() + "-" + name;
+      await S.desktop.fs.writeFile(wsPath(to), new Uint8Array(await it.file.arrayBuffer()));
+      add.push({ source: to });
+    }
+    // one short job adds the lessons to the series (so their ids do not collide), then each new lesson is made in its own job
+    await writeJSONFile(rel, { series: sid, add, makeLater: true });
+  } catch (e) { return toast("자료를 작업 폴더에 넣지 못했습니다: " + e.message); }
+  S.addItems = []; drawAdd();
+  runCommand("/hyperlesson-run " + rel, async () => {
+    const j = JOBS.get(jk); if (j?.proc) { const p = j.proc; j.proc = null; p.kill().catch(() => {}); }
+    await refresh();
+    const fresh = (data().courses.find((x) => x.id === sid)?.lessons || []).filter((l) => !before.has(l.id)).map((l) => l.id);
+    if (!fresh.length) return toast("더해진 강을 찾지 못했습니다. 작업 창의 기록을 확인해 주세요.", 8000);
+    runMany(sid, fresh);
+  }, jk);
+}
 function bindSeries(root) {
   const need = () => { if (live()) return true; toast("작업 폴더에 연결된 뒤에 쓸 수 있습니다. 연결 상태 화면을 확인해 주세요."); return false; };
   const course = () => data().courses.find((x) => x.id === S.series);
@@ -1314,7 +1386,6 @@ function bindSeries(root) {
     const c = course(); if (!c || !need()) return;
     runMany(c.id, c.lessons.filter((l) => !lessonDone(l) && !S.extra[c.id]?.[l.id]?.state?.awaitingFinal && !jobLive(JOBS.get(c.id + "/" + l.id)) && !queued(c.id + "/" + l.id)).map((l) => l.id));
   };
-  const pp = $("#parPick"); if (pp) pp.onchange = () => { S.par = Number(pp.value) || 3; store.set("par", S.par); pump(); paint(); };
   const ss = $("#stopSeries"); if (ss) ss.onclick = async () => { const c = course(); if (!c) return; for (const l of c.lessons) await stopJob(c.id + "/" + l.id); };
   const mt = $("#modeToggle"); if (mt) mt.onclick = async () => {
     const rel = `courses/${S.series}/course.json`, info = await readJSONFile(rel);
@@ -1322,23 +1393,23 @@ function bindSeries(root) {
     info.mode = info.mode === "auto" ? "manual" : "auto";
     try { await writeJSONFile(rel, info); S.seriesRaw = ""; await loadSeries(S.series); } catch (e) { toast("바꾸지 못했습니다: " + e.message); }
   };
-  const as = $("#addSrc"); if (as) as.oninput = (e) => { S.addSrc = e.target.value; };
-  const al = $("#addLesson"); if (al) al.onclick = async () => {
-    const srcs = (S.addSrc || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-    if (!srcs.length) return toast("더할 강의 자료 링크나 파일 경로를 적어 주세요."); if (!need()) return;
-    if (needPlugin(14)) return;
-    // one short job adds the lessons to the series (so their ids do not collide), then each new lesson is made in its own job
-    const sid = S.series, before = new Set((course()?.lessons || []).map((l) => l.id)), rel = "inbox/add-" + Date.now() + ".json", jk = "@add-" + Date.now();
-    try { await writeJSONFile(rel, { series: sid, add: srcs.map((source) => ({ source })), makeLater: true }); } catch (e) { return toast("요청 파일을 쓰지 못했습니다: " + e.message); }
-    S.addSrc = ""; al.blur(); as.value = "";
-    runCommand("/hyperlesson-run " + rel, async () => {
-      const j = JOBS.get(jk); if (j?.proc) { const p = j.proc; j.proc = null; p.kill().catch(() => {}); }
-      await refresh();
-      const fresh = (data().courses.find((x) => x.id === sid)?.lessons || []).filter((l) => !before.has(l.id)).map((l) => l.id);
-      if (!fresh.length) return toast("더해진 강을 찾지 못했습니다. 작업 창의 기록을 확인해 주세요.", 8000);
-      runMany(sid, fresh);
-    }, jk);
-  };
+  const as = $("#addSrc"), box = $("#addBox");
+  if (as && box) {
+    S.addItems ||= [];
+    const put = (text) => { const lines = String(text || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean); for (const t of lines) S.addItems.push({ text: t }); return lines.length; };
+    const putLine = () => { if (put(as.value)) { as.value = ""; S.addSrc = ""; drawAdd(); } };
+    as.oninput = () => { S.addSrc = as.value; };
+    as.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); putLine(); } };
+    as.onpaste = (e) => { const t = e.clipboardData?.getData("text") || ""; if (/\n/.test(t.trim())) { e.preventDefault(); put(t); drawAdd(); } };
+    $("#addItem").onclick = putLine;
+    const files = (list) => { const fs = [...(list || [])]; for (const f of fs) S.addItems.push({ file: f, text: f.name }); if (fs.length) drawAdd(); };
+    $("#addFile").onchange = (e) => { files(e.target.files); e.target.value = ""; };
+    const isFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+    box.ondragover = (e) => { if (isFiles(e)) { e.preventDefault(); box.classList.add("over"); } };
+    box.ondragleave = (e) => { if (!box.contains(e.relatedTarget)) box.classList.remove("over"); };
+    box.ondrop = (e) => { if (!isFiles(e)) return; e.preventDefault(); box.classList.remove("over"); files(e.dataTransfer.files); };
+    drawAdd();
+  }
   root.querySelectorAll("[data-make]").forEach((b) => b.onclick = () => runCommand("/hyperlesson-run " + b.dataset.make.replace("/", " "), null, b.dataset.make));
   root.querySelectorAll("[data-approve]").forEach((b) => b.onclick = () => { b.disabled = true; runCommand("/hyperlesson-run " + b.dataset.approve.replace("/", " ") + " 승인", null, b.dataset.approve, { heavy: true }); });
   root.querySelectorAll("[data-fixtext]").forEach((t) => t.oninput = () => { (S.fixText ||= {})[t.dataset.fixtext] = t.value; });
